@@ -64,11 +64,13 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
 #btnPause{left:calc(10px + env(safe-area-inset-left));}
 #btnSet{left:calc(60px + env(safe-area-inset-left));font-size:18px;}
 #btnRec{right:calc(10px + env(safe-area-inset-right));}
+#btnCross{right:calc(60px + env(safe-area-inset-right));font-size:17px;}
+#btnCross.has{color:#fff;border-color:#888;}
 #btnRec .dot{width:14px;height:14px;border-radius:50%;background:#d22;transition:all .2s;}
 #btnRec.on{border-color:#d22;}
 #btnRec.on .dot{border-radius:3px;animation:blink 1s infinite;}
 @keyframes blink{50%{opacity:.35;}}
-#recTime{position:fixed;top:calc(19px + env(safe-area-inset-top));right:calc(62px + env(safe-area-inset-right));
+#recTime{position:fixed;top:calc(54px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));
   z-index:30;font-family:'Oswald',sans-serif;font-size:14px;color:#d22;display:none;letter-spacing:1px;}
 #status{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:25;
   display:flex;align-items:center;gap:10px;font-size:13px;letter-spacing:2.5px;text-transform:uppercase;color:#888;
@@ -129,6 +131,24 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
 .res .ra{font-size:13px;letter-spacing:1.5px;color:#888;text-transform:uppercase;margin-top:2px;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .res .rm{flex:none;font-size:11px;letter-spacing:1px;color:#6a6a6a;text-align:right;line-height:1.5;text-transform:uppercase;}
+#matchBar{width:100%;max-width:600px;display:none;align-items:center;gap:8px;margin-top:8px;font-size:12px;letter-spacing:1.5px;color:#888;text-transform:uppercase;text-align:left;}
+#matchBar span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+#matchBar b{color:#ddd;font-weight:600;}
+#matchBar button{flex:none;font-size:11px;letter-spacing:1.5px;padding:6px 10px;border:1px solid #333;color:#999;text-transform:uppercase;}
+#matchBar button.on{border-color:#5fd38d;color:#5fd38d;}
+.mt{display:inline-block;font-weight:600;letter-spacing:1px;}
+.mt.m3{color:#5fd38d;} .mt.m2{color:#d9c75a;} .mt.m1{color:#9a9a9a;} .mt.m0{color:#8a4a44;}
+.cross{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #1c1c1c;cursor:pointer;text-align:left;}
+.cross:active{background:#161616;}
+.cross .pair{display:flex;flex:none;} .cross .pair img,.cross .pair i{width:40px;height:40px;background:#1a1a1a;display:block;}
+.cross .pair i:first-child{border-left:3px solid var(--red);} .cross .pair img:first-child{border-left:3px solid var(--red);}
+.cross .tx{flex:1;min-width:0;}
+.cross .rt{font-family:'Oswald',sans-serif;font-weight:500;font-size:15px;line-height:1.2;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cross .rt em{font-style:normal;color:#666;padding:0 4px;}
+.cross .ra{font-size:12px;letter-spacing:1.2px;color:#888;text-transform:uppercase;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cross .del{flex:none;color:#555;font-size:20px;padding:6px 8px;}
+#saveCross{margin:14px 0 6px;font-size:16px;padding:12px 26px;}
+#crossMsg{font-size:13px;letter-spacing:2px;color:#666;text-transform:uppercase;line-height:1.7;max-width:420px;margin-top:14px;}
 #searchMsg{margin-top:22px;font-size:13px;letter-spacing:2.5px;color:#666;text-transform:uppercase;line-height:1.7;max-width:420px;}
 #pickFiles{margin-top:18px;display:none;}
 
@@ -154,6 +174,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
 
 <button class="topbtn" id="btnPause" title="Pause">&#10074;&#10074;</button>
 <button class="topbtn" id="btnSet" title="Settings">&#9881;</button>
+<button class="topbtn" id="btnCross" title="Crosses">&#9829;</button>
 <button class="topbtn" id="btnRec" title="Record"><span class="dot"></span></button>
 <div id="recTime">0:00</div>
 <div id="status"><span id="dots"><i></i><i></i><i></i><i></i></span><span id="stxt">TAP A DECK</span></div>
@@ -181,10 +202,18 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
     <button data-src="files">Files<small>your audio</small></button>
   </div>
   <div class="chips" id="chips"></div>
+  <div id="matchBar"><span id="matchTxt"></span><button id="matchSort">Best first</button></div>
   <div id="results"></div>
   <div id="searchMsg"></div>
   <button class="bigbtn" id="pickFiles">Choose audio files</button>
   <input type="file" id="fileIn" accept="audio/*,.mp3,.m4a,.aac,.wav,.flac,.ogg,.aif,.aiff" multiple style="display:none">
+</div>
+
+<div class="overlay sheet" id="crosses">
+  <div class="head"><div class="sheetTitle">CROSSES</div><button class="x" id="closeCross">&#10005;</button></div>
+  <button class="bigbtn" id="saveCross">Save this pair</button>
+  <div class="body" id="crossList" style="width:100%;max-width:600px;overflow-y:auto;touch-action:pan-y;flex:1"></div>
+  <div id="crossMsg"></div>
 </div>
 
 <div class="overlay sheet" id="settings">
@@ -196,6 +225,8 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
       <div class="seg"><button id="bpmDown">&minus;</button><div class="val" id="bpmVal">&mdash;</div><button id="bpmUp">+</button><button id="bpmAuto">AUTO</button></div></div>
     <div class="row"><div class="lab">Key match<small>Shifts the second song up to 2 semitones so the keys agree.</small></div>
       <div class="seg" id="segKey"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
+    <div class="row"><div class="lab">Match guide<small>Checks the songs in your lists in the background and ranks what fits the other deck. Uses data.</small></div>
+      <div class="seg" id="segGuide"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
     <div class="row"><div class="lab">Bass swap<small>Only the louder deck keeps its bass, so two kicks and basslines don&rsquo;t pile up.</small></div>
       <div class="seg" id="segBass"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
     <div class="row"><div class="lab">Tilt range<small>How far you tilt for a full fade.</small></div>
@@ -207,7 +238,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
     <div class="row"><div class="lab">Recenter tilt<small>Hold the phone how you like to hold it, then tap.</small></div>
       <div class="seg"><button id="btnCenter">RECENTER</button></div></div>
     <div class="row"><div class="lab" style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:#666;letter-spacing:1.5px;line-height:1.6">
-      Under each deck: tap the strip to jump to another part of the song &middot; &lsaquo; &rsaquo; shift the loop by one beat if the bar starts in the wrong place &middot; &#9650; &#9660; step through your last search.</div></div>
+      Under each deck: tap the strip to jump to another part of the song &middot; &lsaquo; &rsaquo; shift the loop by one beat if the bar starts in the wrong place &middot; &#9650; &#9660; step through your last search &middot; a spot you pick is remembered for that song &middot; &#9829; saves the pair that is playing.</div></div>
   </div>
 </div>
 
@@ -482,8 +513,10 @@ function analyze(a){
   if (a.hintKey && typeof a.hintKey.pc==='number') key={pc:a.hintKey.pc, minor:!!a.hintKey.minor, conf:1, r:1, meta:true};
   const barEnergy=new Float32Array(nBars);
   for (let j=0;j<nBars;j++) barEnergy[j]=Math.sqrt(barE[j]);
-  cache.set(a.id,{e, sr, hop:o.hop, N:o.N});
-  if (cache.size>40) cache.delete(cache.keys().next().value);
+  if (!a.noCache){                                 // background scans only want the numbers, not the envelope
+    cache.delete(a.id); cache.set(a.id,{e, sr, hop:o.hop, N:o.N});
+    if (cache.size>80) cache.delete(cache.keys().next().value);
+  }
   return {bpm:tp.bpm, beatSec:T, beat0, downbeat:down, bar0, nBars, phrase, barEnergy, key,
           tempoConf:tp.conf, downConf: dbBest>0? (dbBest-dbSecond)/dbBest : 0, hinted:tp.hinted, dur};
 }
@@ -651,7 +684,7 @@ const store = {
   set(k, v){ try{ localStorage.setItem('xf_' + k, JSON.stringify(v)); }catch(e){} }
 };
 const S = { bars:store.get('bars',8), keyMatch:store.get('keyMatch',true), range:store.get('range',35),
-            swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), src:store.get('src','itunes') };
+            swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), guide:store.get('guide',true), matchSort:store.get('matchSort',true), src:store.get('src','itunes') };
 
 /* ---------- DSP worker (falls back to the main thread) ---------- */
 const DSP = DSPModule();
@@ -679,7 +712,7 @@ const clock = { bpm:0, barLen:0, t0:0, valid:false, manual:false };
 const barDur = () => clock.barLen / ctx.sampleRate;
 const decks = [0,1].map(i => ({ i, desc:null, buf:null, an:null, loop:null, bars:0, mult:1, startBar:0, nudge:0, st:0,
   sound:null, src:null, srcGain:null, hp:null, lp:null, shelf:null, gain:null, crate:[], crateIdx:-1, loadSeq:0, busy:'', level:.7 }));
-const anCache = new Map(), nudgeMemo = new Map();
+const anCache = new Map();
 let chain = Promise.resolve();
 const enqueue = fn => (chain = chain.then(fn).catch(err => { console.error(err); toast(String(err && err.message || err)); }));
 
@@ -1040,7 +1073,7 @@ async function spTracks(pid){
     if (!t || !t.name || !t.id || t.type === 'episode') return;
     const imgs = t.album && t.album.images || [];
     out.push({ id:'sp:' + t.id, src:'spotify', title:t.name, artist:(t.artists || []).map(a => a.name).join(', '),
-      art:imgs[0] ? imgs[0].url : '', thumb:imgs.length ? imgs[imgs.length - 1].url : '', url:'',
+      art:imgs[0] ? imgs[0].url : '', thumb:imgs.length ? imgs[imgs.length - 1].url : '', url:(book['sp:' + t.id] && book['sp:' + t.id].u) || '',
       link:t.external_urls && t.external_urls.spotify || '', durMs:t.duration_ms || 0, dur:30 });
   }));
   return out;
@@ -1060,6 +1093,7 @@ async function spResolve(desc){                       // find the iTunes clip fo
   });
   if (!best || bs < 3) throw new Error('NO ITUNES CLIP FOUND FOR ' + desc.title);
   desc.url = best.url; if (!desc.art) desc.art = best.art;
+  bookSet(desc.id, {u:best.url});
 }
 
 /* ---------- search sheet ---------- */
@@ -1120,11 +1154,12 @@ async function refreshSearch(){
   }
 }
 async function spotifyView(seq, term){
+  $('matchBar').style.display = 'none';
   if (!SP.tok){ renderSetup(); searchMsg(SP.bootErr); return; }
   try{
     if (!spView.pl){
       if (!spView.lists){ renderResults([]); searchMsg('LOADING YOUR PLAYLISTS…'); spView.lists = await spPlaylists(); if (seq !== searchSeq) return; }
-      curList = [];
+      curList = []; rawList = null;
       $('results').innerHTML = spView.lists.map(p => `<div class="res" data-pl="${esc(p.id)}" data-name="${esc(p.name)}">
         ${p.img ? `<img src="${esc(p.img)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">` : '<div class="noimg"></div>'}
         <div class="tx"><div class="rt">${esc(p.name)}</div><div class="ra">${p.n != null ? p.n + ' songs' : (p.id === 'liked' ? 'your saved songs' : 'playlist')}</div></div></div>`).join('');
@@ -1142,7 +1177,7 @@ async function spotifyView(seq, term){
   }
 }
 function renderSetup(){
-  curList = [];
+  curList = []; rawList = null;
   const hosted = location.protocol === 'https:';
   $('results').innerHTML = `<div class="setup">
     <b>Spotify gives this app your playlists, not its audio.</b> No app is allowed to mix Spotify&rsquo;s sound, so each song plays as its 30-second iTunes clip, the same kind of clip the original Crossfader used.
@@ -1153,14 +1188,31 @@ function renderSetup(){
     : `<p style="margin-top:10px">Spotify login only works on the hosted https page, not from a file opened on your computer.</p>`}
   </div>`;
 }
+let rawList = null;
 function renderResults(list){
-  curList = list;
-  $('results').innerHTML = list.map((r, n) => `<div class="res" data-n="${n}">
+  rawList = list;
+  const ref = decks[1 - searchDeck].loop ? decks[1 - searchDeck] : null;
+  let rows = list.map(r => { const inf = infoOf(r); return { r, inf, m:ref && r.id !== ref.desc.id ? matchOf(inf, ref) : null }; });
+  if (ref && S.matchSort && S.guide) rows = rows.map((x, k) => [x, k]).sort((p, q) => ((q[0].m ? q[0].m.s : 1.59) - (p[0].m ? p[0].m.s : 1.59)) || (p[1] - q[1])).map(p => p[0]);
+  curList = rows.map(x => x.r);
+  const bar = $('matchBar');
+  bar.style.display = ref && S.guide && list.length ? 'flex' : 'none';
+  if (ref){ $('matchTxt').innerHTML = 'Fits <b>' + esc(ref.desc.title) + '</b> · ' + Math.round(clock.bpm) + ' BPM' + (keyOK(ref.sound) ? ' · ' + keyLabel(ref.sound) : ''); $('matchSort').classList.toggle('on', S.matchSort); }
+  $('results').innerHTML = rows.map((x, n) => { const r = x.r, inf = x.inf, m = x.m;
+    const facts = inf && inf.bpm ? Math.round(inf.bpm) + ' BPM' + (inf.key && inf.key.ok ? ' · ' + keyLabel(inf.key) : '') : (r.src === 'audius' || r.src === 'files' ? (r.dur ? fmtDur(r.dur) : '') : '');
+    const badge = m ? `<span class="mt m${m.tier}">${TIER[m.tier]}</span>` : '';
+    return `<div class="res" data-n="${n}">
     ${r.thumb ? `<img src="${esc(r.thumb)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">` : '<div class="noimg"></div>'}
     <div class="tx"><div class="rt">${esc(r.title)}</div><div class="ra">${esc(r.artist)}</div></div>
-    <div class="rm">${r.bpm ? Math.round(r.bpm) + ' BPM<br>' : ''}${r.key ? esc(keyLabel(parseKey(r.key))) + ' · ' : ''}${r.src === 'audius' || r.src === 'files' ? (r.dur ? fmtDur(r.dur) : '') : '0:30'}</div>
-  </div>`).join('');
+    <div class="rm">${badge}${badge && facts ? '<br>' : ''}${facts}</div>
+  </div>`; }).join('');
+  if (list.length) scan(list);
 }
+$('matchSort').addEventListener('click', () => { S.matchSort = !S.matchSort; store.set('matchSort', S.matchSort); if (rawList) renderResults(rawList); });
+setInterval(() => {                                 // fill in badges as the background scan learns more
+  if (!scanDirty || !rawList || !$('search').classList.contains('show')) return;
+  scanDirty = false; const box = $('results'), top = box.scrollTop; renderResults(rawList); box.scrollTop = top;
+}, 1500);
 $('results').addEventListener('click', e => {
   if (e.target.closest('#spGo')){ spConnect(($('spId').value || '').trim()); return; }
   const row = e.target.closest('.res'); if (!row) return;
@@ -1221,6 +1273,7 @@ function getTrack(desc, status){
       an = await dsp('analyze', { id:desc.id, x:m, sr:ctx.sampleRate / 2, hintBpm:desc.bpm || 0, hintKey:parseKey(desc.key) }, [m.buffer]);
       anCache.set(key, an);
     }
+    bookFromAn(desc, an);
     cacheDur.set(desc.id, buf.duration);
     return {buf, an};
   })();
@@ -1263,7 +1316,7 @@ async function autoStart(){                           // music from the first se
     [0, second].forEach((n, i) => { decks[i].crate = list.slice(); decks[i].crateIdx = n; loadTrack(i, list[n]); });
   }catch(e){ console.warn('charts unavailable', e); }
 }
-async function loadTrack(i, desc){
+async function loadTrack(i, desc, opt){
   const d = decks[i], seq = ++d.loadSeq;
   const busy = t => { if (seq === d.loadSeq){ d.busy = t; drawDeck(i, desc); } };
   try{
@@ -1273,11 +1326,11 @@ async function loadTrack(i, desc){
     busy('LINING IT UP…');
     await enqueue(async () => {
       if (seq !== d.loadSeq) return;
-      const plan = await computeFresh(i, {desc, buf, an}, {});
+      const plan = await computeFresh(i, {desc, buf, an}, opt || {});
       if (seq !== d.loadSeq) return;
       commit(plan);
       if (an.tempoConf < 0.07) toast('NO STEADY BEAT FOUND HERE — IT MAY NOT LOCK. TAP THE STRIP TO TRY A PART WITH DRUMS');
-      saveDecks(); preload(i);
+      saveDecks(); preload(i); scan(d.crate);
     });
   }catch(err){
     if (seq !== d.loadSeq) return;
@@ -1288,6 +1341,118 @@ async function loadTrack(i, desc){
     toast(blocked ? 'COULDN’T FETCH THAT SONG — CHECK CONNECTION OR TRY ANOTHER' : (err && err.message || 'LOAD FAILED') );
   }
 }
+
+/* ---------- songbook: what the app has learned about each song (tempo, key, your chosen spot) ---------- */
+const book = store.get('book', {}) || {};
+let bookT = null;
+function bookSet(id, patch){
+  const e = book[id] || (book[id] = {}); Object.assign(e, patch); e.t = Date.now();
+  clearTimeout(bookT); bookT = setTimeout(() => {
+    const ids = Object.keys(book);
+    if (ids.length > 800) ids.sort((a, b) => (book[a].t || 0) - (book[b].t || 0)).slice(0, ids.length - 650).forEach(k => { if (book[k].st == null) delete book[k]; });
+    store.set('book', book);
+  }, 700);
+}
+function bookFromAn(desc, an){
+  bookSet(desc.id, { b:+an.bpm.toFixed(2), kp:an.key.pc, km:an.key.minor ? 1 : 0, kr:an.key.meta ? 1 : +an.key.r.toFixed(2), c:+an.tempoConf.toFixed(3) });
+  scanDirty = true;
+}
+function infoOf(desc){
+  const e = book[desc.id];
+  if (e && e.b) return { bpm:e.b, key:{ pc:e.kp, minor:!!e.km, r:e.kr, ok:e.kr >= 0.55 }, conf:e.c };
+  if (desc.bpm){ const k = parseKey(desc.key); return { bpm:desc.bpm, key:k ? { pc:k.pc, minor:k.minor, r:1, ok:true } : null, conf:null }; }
+  return null;
+}
+function keepSpot(i){
+  const d = decks[i]; if (!d.loop) return;
+  bookSet(d.desc.id, { st:+(d.an.bar0 + (d.startBar * 4 + d.nudge) * d.an.beatSec).toFixed(3) });
+  toast('SPOT SAVED FOR THIS SONG');
+}
+/* how well a song would sit against the deck that is playing: tempo distance first, then key */
+const TIER = ['ROUGH', 'OK', 'GOOD', 'GREAT'];
+function matchOf(inf, ref){
+  if (!inf || !inf.bpm || !clock.bpm) return null;
+  let best = 9; for (const m of [1, 2, 0.5]) best = Math.min(best, Math.abs(Math.log(clock.bpm / (inf.bpm * m))));
+  const pct = (Math.exp(best) - 1) * 100;
+  const ts = pct <= 3 ? 2 : pct <= 6 ? 1.6 : pct <= 10 ? 1.1 : pct <= 16 ? 0.5 : 0;
+  let ks = 0.9, st = 0;
+  if (inf.key && inf.key.ok && ref.sound && keyOK(ref.sound)){
+    st = keyShift(inf.key, ref.sound);
+    const r = keyRank({ pc:(inf.key.pc + st + 12) % 12, minor:inf.key.minor }, ref.sound);
+    ks = r > 3 ? 0.2 : st === 0 ? (r <= 1 ? 2 : r === 2 ? 1.7 : 1.3) : Math.abs(st) === 1 ? 1.2 : 0.8;
+  }
+  let s = ts + ks; if (inf.conf != null && inf.conf < 0.07) s *= 0.35;
+  return { s, tier: s >= 3.3 ? 3 : s >= 2.5 ? 2 : s >= 1.6 ? 1 : 0, pct, st };
+}
+/* background scan: learn tempo and key for the songs in view, one at a time, without keeping their audio */
+const scanQ = [], scanFail = new Set(); let scanning = false, scanDirty = false, lastSpSearch = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function scan(list){
+  if (!S.guide || !ctx) return;
+  const want = list.slice(0, 60).filter(x => x && !x.file && (x.dur || 240) <= 60 && !infoOf(x) && !scanFail.has(x.id));
+  const ids = new Set(want.map(x => x.id)), rest = scanQ.filter(x => !ids.has(x.id));
+  scanQ.length = 0; want.concat(rest).slice(0, 120).forEach(x => scanQ.push(x));
+  if (!scanning && scanQ.length) scanLoop();
+}
+async function scanLoop(){
+  scanning = true;
+  try{
+    while (scanQ.length){
+      if (document.hidden || paused || decks.some(d => d.busy)){ await sleep(400); continue; }
+      const x = scanQ.shift();
+      if (infoOf(x) || scanFail.has(x.id)) continue;
+      try{
+        if (x.src === 'spotify' && !x.url){ const w = 3300 - (Date.now() - lastSpSearch); if (w > 0) await sleep(w); lastSpSearch = Date.now(); }   // iTunes search is rate-limited
+        const buf = await decode(await fetchAudio(x)), m = monoHalf(buf);
+        const an = await dsp('analyze', { id:x.id, x:m, sr:ctx.sampleRate / 2, hintBpm:x.bpm || 0, hintKey:parseKey(x.key), noCache:true }, [m.buffer]);
+        bookFromAn(x, an);
+      }catch(e){ scanFail.add(x.id); }
+      await sleep(80);
+    }
+  } finally { scanning = false; }
+}
+
+/* ---------- crosses: pairs you have saved, with the spot each song was on ---------- */
+let crosses = store.get('crosses', []) || [];
+const spotOf = d => +(d.an.bar0 + (d.startBar * 4 + d.nudge) * d.an.beatSec).toFixed(3);
+function saveCross(){
+  const a = decks[0], b = decks[1];
+  if (!a.loop || !b.loop){ toast('LOAD TWO SONGS FIRST'); return; }
+  if (a.desc.file || b.desc.file){ toast('CROSSES CAN’T STORE SONGS FROM YOUR OWN FILES YET'); return; }
+  const c = { a:lite(a.desc), b:lite(b.desc), sa:spotOf(a), sb:spotOf(b), anchor, bpm:clock.manual ? clock.bpm : 0, t:Date.now() };
+  crosses = [c].concat(crosses.filter(x => !(x.a.id === c.a.id && x.b.id === c.b.id))).slice(0, 100);
+  store.set('crosses', crosses); renderCrosses(); toast('CROSS SAVED');
+}
+function renderCrosses(){
+  $('btnCross').classList.toggle('has', crosses.length > 0);
+  const th = x => x.thumb ? `<img src="${esc(x.thumb)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">` : '<i></i>';
+  $('crossList').innerHTML = crosses.map((c, n) => `<div class="cross" data-n="${n}">
+    <div class="pair">${th(c.a)}${th(c.b)}</div>
+    <div class="tx"><div class="rt">${esc(c.a.title)}<em>&times;</em>${esc(c.b.title)}</div><div class="ra">${esc(c.a.artist)} &middot; ${esc(c.b.artist)}</div></div>
+    <button class="del" data-del="${n}" aria-label="Delete this cross">&#10005;</button></div>`).join('');
+  $('crossMsg').textContent = crosses.length ? '' : 'WHEN TWO SONGS SOUND RIGHT TOGETHER, SAVE THEM HERE. EACH CROSS REMEMBERS THE EXACT SPOT BOTH SONGS WERE ON.';
+}
+async function loadCross(c){
+  $('crosses').classList.remove('show');
+  const descs = [c.a, c.b], spots = [c.sa, c.sb], first = c.anchor === 1 ? 1 : 0;
+  if (c.bpm){ clock.manual = true; } else clock.manual = false;
+  for (const i of [first, 1 - first]){
+    const d = decks[i], k = d.crate.findIndex(x => x.id === descs[i].id);
+    if (k >= 0) d.crateIdx = k; else { d.crate = [descs[i]].concat(d.crate).slice(0, 60); d.crateIdx = 0; }
+    await loadTrack(i, d.crate[d.crateIdx], { startTime:spots[i], asAnchor:i === first ? true : undefined });
+  }
+  if (c.bpm && Math.abs(clock.bpm - c.bpm) > 0.01) setTempo(c.bpm, true);
+  syncSettings();
+}
+$('btnCross').addEventListener('click', () => { if (!ctx) return; renderCrosses(); $('crosses').classList.add('show'); });
+$('closeCross').addEventListener('click', () => $('crosses').classList.remove('show'));
+$('saveCross').addEventListener('click', saveCross);
+$('crossList').addEventListener('click', e => {
+  const del = e.target.closest('.del');
+  if (del){ crosses.splice(+del.dataset.del, 1); store.set('crosses', crosses); renderCrosses(); return; }
+  const row = e.target.closest('.cross'); if (row) loadCross(crosses[+row.dataset.n]);
+});
+renderCrosses();
 
 /* ---------- key logic ---------- */
 function keyLabel(k){ return k ? NOTE[k.pc] + (k.minor ? 'm' : '') : ''; }
@@ -1326,10 +1491,14 @@ async function compute(i, T, opt){
     if (!clock.bpm || Math.abs(clock.bpm - target) > 1e-6) setClock(target);
   }
   const effBeat = an.beatSec / mult;
-  const nudge = opt.nudge != null ? opt.nudge : (nudgeMemo.get(T.desc.id) || 0);
+  let nudge = opt.nudge != null ? opt.nudge : 0, fixedBar = opt.startBar != null ? opt.startBar : null;
+  if (fixedBar == null){                             // a spot saved for this song (by you, or by a cross) wins over the automatic pick
+    const be = book[T.desc.id], ft = opt.startTime != null ? opt.startTime : (be && be.st != null ? be.st : null);
+    if (ft != null){ let k = Math.max(-3, Math.round((ft - an.bar0) / an.beatSec)), b = Math.floor(k / 4); if (b < 0) b = 0; fixedBar = b; nudge = k - 4 * b; }
+  }
   const startOf = b => an.bar0 + (b * 4 + nudge) * an.beatSec;
   const fits = (b, bars) => startOf(b) >= -0.03 && startOf(b) + bars * 4 * effBeat <= an.dur - 0.03;
-  let bars = opt.bars || S.bars, startBar = opt.startBar != null ? opt.startBar : null;
+  let bars = opt.bars || S.bars, startBar = fixedBar;
   if (startBar != null){
     startBar = clamp(startBar, 0, Math.max(0, an.nBars - 1));
     let ok = false;
@@ -1419,19 +1588,18 @@ function moveSection(i, startBar){
   enqueue(async () => {
     const a0 = anchor;
     commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar, nudge:d.nudge, asAnchor:i === a0, fixedTempo:true }));
-    anchor = a0;
+    anchor = a0; keepSpot(i);
   });
 }
 function nudgeDeck(i, n){
   const d = decks[i]; if (!d.loop) return;
   let nudge = d.nudge + n, startBar = d.startBar;
   if (nudge >= 4){ nudge -= 4; startBar++; } else if (nudge <= -4){ nudge += 4; startBar--; }
-  nudgeMemo.set(d.desc.id, nudge);
   d.busy = 'SHIFTING…'; drawDeck(i);
   enqueue(async () => {
     const a0 = anchor;
     commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar:Math.max(0, startBar), nudge, asAnchor:i === a0, fixedTempo:true }));
-    anchor = a0;
+    anchor = a0; keepSpot(i);
   });
 }
 
@@ -1481,7 +1649,12 @@ function drawStrip(i){
   }
 }
 function updateStatus(){
-  $('stxt').innerHTML = clock.bpm ? '<b>' + clock.bpm.toFixed(1) + '</b> BPM' : 'TAP A DECK';
+  let fit = '';
+  if (decks[0].loop && decks[1].loop){
+    const o = decks[1 - anchor], m = matchOf({ bpm:o.an.bpm, key:{ pc:o.an.key.pc, minor:o.an.key.minor, ok:keyOK(o.an.key) }, conf:Math.min(o.an.tempoConf, decks[anchor].an.tempoConf) }, decks[anchor]);
+    if (m) fit = ' <span class="mt m' + m.tier + '">' + TIER[m.tier] + '</span>';
+  }
+  $('stxt').innerHTML = clock.bpm ? '<b>' + clock.bpm.toFixed(1) + '</b> BPM' + fit : 'TAP A DECK';
 }
 function frame(){
   if (ctx){
@@ -1503,6 +1676,7 @@ function seg(id, cur, on){
 function syncSettings(){
   seg('segBars', S.bars, v => { S.bars = +v; store.set('bars', S.bars); syncSettings(); if (ctx) rerenderAll(); });
   seg('segKey', S.keyMatch ? 1 : 0, v => { S.keyMatch = v === '1'; store.set('keyMatch', S.keyMatch); syncSettings(); if (ctx) rerenderAll(); });
+  seg('segGuide', S.guide ? 1 : 0, v => { S.guide = v === '1'; store.set('guide', S.guide); syncSettings(); if (!S.guide) scanQ.length = 0; });
   seg('segBass', S.bassSwap ? 1 : 0, v => { S.bassSwap = v === '1'; store.set('bassSwap', S.bassSwap); syncSettings(); applyMix(); });
   seg('segRange', S.range, v => { S.range = +v; store.set('range', S.range); syncSettings(); });
   seg('segSwap', S.swap ? 1 : 0, v => { S.swap = v === '1'; store.set('swap', S.swap); syncSettings(); });
@@ -1574,7 +1748,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === ' '){ e.preventDefault(); oneShot(); }
   else if (e.key === '1') openSearch(0);
   else if (e.key === '2') openSearch(1);
-  else if (e.key === 'Escape'){ closeSearch(); $('settings').classList.remove('show'); }
+  else if (e.key === 'Escape'){ closeSearch(); $('settings').classList.remove('show'); $('crosses').classList.remove('show'); }
 });
 window.addEventListener('resize', () => { drawStrip(0); drawStrip(1); });
 window.__xf = { decks, clock, S, get ctx(){ return ctx; }, get out(){ return limiter; }, get anchor(){ return anchor; }, get xf(){ return xf; },
