@@ -974,8 +974,8 @@ const S = { bars:store.get('bars',8), keyMatch:store.get('keyMatch',true), range
             swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), guide:store.get('guide',true), matchSort:store.get('matchSort',true), fx:store.get('fx','filter'), blend:store.get('blend','mashup'), stems:store.get('stems',true), src:store.get('src','itunes') };
 
 /* ---------- version: phones cache this page hard, so say which build is running and offer the newer one ---------- */
-const BUILD = '1210-0256';
-$('ver').textContent = 'VERSION 7 · BUILD ' + BUILD;
+const BUILD = '1210-0315';
+$('ver').textContent = 'VERSION 7.1 · BUILD ' + BUILD;
 let lastUpdateCheck = 0;
 async function checkUpdate(){
   if (location.protocol !== 'https:' || Date.now() - lastUpdateCheck < 120000) return;
@@ -1109,7 +1109,8 @@ function upgradeStems(i){                               // the deck is playing t
     enqueue(async () => {
       const d = decks[i]; if (d.desc !== desc || d.stems || !d.loop) return;
       const a0 = anchor;
-      commit(await computeFresh(i, {desc, buf:d.buf, an:d.an}, { startBar:d.startBar, nudge:d.nudge, role:d.role, asAnchor:i === a0, fixedTempo:true }));
+      const spot = d.autoSpot ? {} : { startBar:d.startBar, nudge:d.nudge };     // nobody chose this spot: now that the singing is visible, cut the loop around it
+      commit(await computeFresh(i, {desc, buf:d.buf, an:d.an}, Object.assign({ role:d.role, asAnchor:i === a0, fixedTempo:true }, spot)));
       anchor = a0;
     });
   });
@@ -1485,7 +1486,7 @@ function mapChart(e){                                 // one entry of Apple's to
 const SRC = {
   itunes:{
     placeholder:'SEARCH ANY SONG…', genre:'DANCE',
-    genres:[['TOP SONGS',0],['DANCE',17],['POP',14],['HIP-HOP',18],['ELECTRONIC',7],['R&B',15],['ROCK',21],['ALT',20],['LATIN',12],['COUNTRY',6]],
+    genres:[['BEST FITS',-1],['TOP SONGS',0],['DANCE',17],['POP',14],['HIP-HOP',18],['ELECTRONIC',7],['R&B',15],['ROCK',21],['ALT',20],['LATIN',12],['COUNTRY',6]],
     cache:new Map(), userAt:0,
     async search(q, bg){
       q = String(q).replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, ' ').trim();   // phone keyboards type curly quotes
@@ -1685,9 +1686,10 @@ async function refreshSearch(){
   try{
     let list;
     if (term.length >= 2) list = await SRC[src].search(term);
+    else if (src === 'itunes' && SRC.itunes.genre === 'BEST FITS') list = bestFits();
     else { const k = src + ':' + SRC[src].genre; list = browseCache.get(k); if (!list){ list = await SRC[src].browse(SRC[src].genre); if (list.length) browseCache.set(k, list); } }
     if (seq !== searchSeq) return;
-    renderResults(list); searchMsg(list.length ? '' : 'NOTHING FOUND — TRY ANOTHER SEARCH');
+    renderResults(list); searchMsg(list.length ? '' : listTyped ? 'NOTHING FOUND — TRY ANOTHER SEARCH' : src === 'itunes' && SRC.itunes.genre === 'BEST FITS' ? 'NOTHING HERE YET. THIS FILLS UP WITH EVERY SONG THE APP HAS CHECKED — OPEN A FEW CHARTS OR PLAYLISTS AND COME BACK.' : 'NOTHING FOUND — TRY ANOTHER SEARCH');
   }catch(e){
     if (seq !== searchSeq) return;
     console.error(e);
@@ -1985,7 +1987,24 @@ function bookSet(id, patch){
     store.set('book', book);
   }, 700);
 }
+const pool = store.get('pool', {}) || {}; let poolT = null;     // the songs themselves, so they can be offered again later
+function poolAdd(desc){
+  if (!desc || desc.file || desc.src === 'files' || (desc.dur || 240) > 60) return;
+  pool[desc.id] = { id:desc.id, src:desc.src, title:desc.title, artist:desc.artist, thumb:desc.thumb || '', art:desc.art || '', url:desc.url || '', link:desc.link || '', dur:desc.dur || 30, durMs:desc.durMs || 0, t:Date.now() };
+  clearTimeout(poolT); poolT = setTimeout(() => {
+    const ids = Object.keys(pool);
+    if (ids.length > 400) ids.sort((a, b) => pool[a].t - pool[b].t).slice(0, ids.length - 340).forEach(k => delete pool[k]);
+    store.set('pool', pool);
+  }, 1500);
+}
+function bestFits(){
+  const ref = decks[1 - searchDeck].loop ? decks[1 - searchDeck] : null, cur = new Set(decks.map(d => d.desc && d.desc.id)), seen = new Set();
+  let rows = Object.values(pool).filter(x => !cur.has(x.id)).map(x => ({ x, m:ref ? matchOf(infoOf(x), ref) : null })).filter(r => !ref || r.m);
+  rows.sort((a, b) => ((b.m ? b.m.s : 0) - (a.m ? a.m.s : 0)) || (b.x.t - a.x.t));
+  return rows.map(r => r.x).filter(x => { const k = normName(x.title) + '|' + normName(String(x.artist).split(/,|&/)[0]); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 60);
+}
 function bookFromAn(desc, an){
+  poolAdd(desc);
   bookSet(desc.id, { b:+an.bpm.toFixed(2), kp:an.key.pc, km:an.key.minor ? 1 : 0, kr:an.key.meta ? 1 : +an.key.r.toFixed(2), c:+an.tempoConf.toFixed(3), kv:2 });
   scanDirty = true;
 }
@@ -1997,6 +2016,7 @@ function infoOf(desc){
 }
 function keepSpot(i){
   const d = decks[i]; if (!d.loop) return;
+  d.autoSpot = false;
   bookSet(d.desc.id, { st:+(d.an.bar0 + (d.startBar * 4 + d.nudge) * d.an.beatSec).toFixed(3) });
   toast('SPOT SAVED FOR THIS SONG');
 }
@@ -2116,6 +2136,35 @@ function setClock(bpm){
   clock.bpm = bpm; clock.barLen = Math.round(ctx.sampleRate * 240 / bpm); clock.valid = false;
   fxDelay.delayTime.setValueAtTime(Math.min(1.4, 60 / bpm * 0.75), ctx.currentTime);
 }
+/* Where to cut the loop. Measured on real songs, the old rule (loudest stretch) began in the middle of a sung
+   line most of the time. With the vocal stem we can see the singing: start the loop where the voice is quiet
+   just before it, end it where the voice is quiet too, and prefer a stretch that actually has singing in it. */
+function vocalEnv(st, sr){
+  if (st.env) return st.env;
+  const H = 1024, n = Math.floor(st.VL.length / H), e = new Float32Array(n);
+  for (let f = 0; f < n; f++){ let q = 0; for (let k = f * H; k < f * H + H; k += 4){ const v = st.VL[k] + st.VR[k]; q += v * v; } e[f] = Math.sqrt(q / (H / 4)) * 0.5; }
+  const sorted = Float32Array.from(e).sort(); st.ref = sorted[Math.floor(n * 0.9)] || 1e-6; st.env = e; st.hop = H / sr;
+  let on = 0; for (let f = 0; f < n; f++) if (e[f] > 0.18 * st.ref) on++;
+  st.sung = n ? on / n : 0;
+  return e;
+}
+function pickVocalBar(st, an, sr, bars, mult, startOf, fits){
+  const e = vocalEnv(st, sr), hop = st.hop, ref = st.ref;
+  if (ref < 2e-3 || st.sung < 0.12) return null;                    // hardly any singing: fall back to the loudest stretch
+  const span = (t0, t1, fn) => { const a = Math.max(0, Math.floor(t0 / hop)), z = Math.min(e.length, Math.ceil(t1 / hop)); let q = 0, c = 0; for (let f = a; f < z; f++){ q += fn(e[f]); c++; } return c ? q / c : 0; };
+  const lvl = v => Math.min(1, v / ref), act = v => v > 0.18 * ref ? 1 : 0;
+  let emax = 1e-9; for (let k = 0; k < an.nBars; k++) if (an.barEnergy[k] > emax) emax = an.barEnergy[k];
+  let best = null, bs = -1e9; const W = Math.ceil(bars / mult);
+  for (let b = 0; b < an.nBars; b++){
+    if (!fits(b, bars)) continue;
+    const t0 = startOf(b), t1 = t0 + bars * 4 * an.beatSec / mult;
+    const before = span(t0 - 0.16, t0, lvl), after = span(t0, t0 + 2 * an.beatSec, lvl), tail = span(t1 - 0.2, t1 + 0.1, lvl), sing = span(t0, t1, act);
+    let en = 0, c = 0; for (let k = b; k < b + W && k < an.nBars; k++){ en += an.barEnergy[k] / emax; c++; }
+    const sc = 1.3 * (1 - before) + 1.3 * (1 - tail) + 0.7 * Math.max(0, after - before) + Math.min(1, sing / 0.6) + 0.8 * (c ? en / c : 0) + ((((b - an.phrase) % 4) + 4) % 4 === 0 ? 0.3 : 0);
+    if (sc > bs + 1e-9){ bs = sc; best = b; }
+  }
+  return best;
+}
 async function compute(i, T, opt){
   const o = decks[1 - i], sr = ctx.sampleRate, an = T.an;
   const lone = opt.asAnchor != null ? opt.asAnchor : !o.loop;
@@ -2148,6 +2197,11 @@ async function compute(i, T, opt){
       for (let b = startBar; b >= 0 && b > startBar - 16; b--) if (fits(b, bb)){ startBar = b; bars = bb; ok = true; break; }
     if (!ok) startBar = null;
   }
+  const autoSpot = fixedBar == null ? true : (opt.startBar != null ? null : false);   // null = a re-cut of what is playing: keep whatever it was
+  if (startBar == null){
+    const stv = stemsOf(T.desc.id, T.buf);
+    if (stv) startBar = pickVocalBar(stv, an, sr, bars, mult, startOf, fits);
+  }
   if (startBar == null){
     for (;;){
       const W = Math.ceil(bars / mult); let best = -1e9, bb = null;
@@ -2179,10 +2233,15 @@ async function compute(i, T, opt){
   const out = await dsp('render', { id:T.desc.id, L, R, VL, VR, sr, sliceT0:a / sr, startT, beatSec:effBeat, bars,
     barLen, pitchRatio:Math.pow(2, st / 12) }, stem ? [L.buffer, R.buffer, VL.buffer, VR.buffer] : [L.buffer, R.buffer], !!opt.low);
   const mk = (a, b) => { const B = ctx.createBuffer(2, a.length, sr); B.getChannelData(0).set(a); B.getChannelData(1).set(b); return B; };
+  if (out.stems){                                    // let the voice breathe out at the loop point instead of being chopped
+    const n = out.VL.length, fo = Math.min(n >> 3, Math.round(0.09 * sr)), fi = Math.min(n >> 4, Math.round(0.012 * sr));
+    for (let k = 0; k < fo; k++){ const g = k / fo; out.VL[n - 1 - k] *= g; out.VR[n - 1 - k] *= g; }
+    for (let k = 0; k < fi; k++){ const g = k / fi; out.VL[k] *= g; out.VR[k] *= g; }
+  }
   const loop = mk(out.IL, out.IR), loopV = out.stems ? mk(out.VL, out.VR) : null;       // beat layer and vocal layer; together they are the whole loop
   let trim = clamp(0.16 / Math.max(out.rms, 1e-4), 0.4, 2.2);
   if (out.peak * trim > 1.15) trim = 1.15 / out.peak;
-  return { i, T, loop, loopV, stems:!!out.stems, rmsI:out.rmsI, rmsV:out.rmsV, noVox:!!out.stems && out.rmsV < 0.12 * out.rms, bars, mult, startBar, nudge, st, sound, trim, lone, barLen, role, aligned, stretch:target / (an.bpm * mult) };
+  return { i, T, loop, loopV, stems:!!out.stems, rmsI:out.rmsI, rmsV:out.rmsV, noVox:!!out.stems && out.rmsV < 0.12 * out.rms, bars, mult, startBar, nudge, st, sound, trim, lone, barLen, role, aligned, autoSpot, stretch:target / (an.bpm * mult) };
 }
 async function computeFresh(i, T, opt){          // the tempo can change while a loop is rendering; never launch a stale one
   for (let k = 0; k < 3; k++){ const p = await compute(i, T, opt); if (p.barLen === clock.barLen) return p; }
@@ -2191,7 +2250,7 @@ async function computeFresh(i, T, opt){          // the tempo can change while a
 function commit(p, newSong){
   const d = decks[p.i];
   Object.assign(d, { desc:p.T.desc, buf:p.T.buf, an:p.T.an, loop:p.loop, loopV:p.loopV, stems:p.stems, noVox:p.noVox, rmsI:p.rmsI, rmsV:p.rmsV, bars:p.bars, mult:p.mult,
-    startBar:p.startBar, nudge:p.nudge, st:p.st, sound:p.sound, stretch:p.stretch, role:p.role, trim:p.trim, aligned:p.aligned, busy:'' });
+    startBar:p.startBar, nudge:p.nudge, st:p.st, sound:p.sound, stretch:p.stretch, role:p.role, trim:p.trim, aligned:p.aligned, autoSpot:p.autoSpot != null ? p.autoSpot : d.autoSpot, busy:'' });
   anchor = p.lone ? p.i : 1 - p.i;
   if (newSong && !p.lone) beatOwner = anchor;          // a new song arrives as a voice over the beat that is already playing
   launch(p.i);
