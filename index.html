@@ -190,7 +190,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
   <div class="tagline">is back on !</div>
   <button class="bigbtn" id="btnBoot">Power On</button>
   <button class="bigbtn" id="btnUpdate" style="display:none;background:#5fd38d;font-size:15px;padding:12px 22px">New version &mdash; tap to update</button>
-  <div class="hint">Tilt left / right to crossfade &middot; tilt away for low-pass &middot; tilt toward you for high-pass &middot; shake to drop a one-shot &middot; swipe a deck up or down to change song &middot; hold a deck to stutter it &middot; no tilt sensor? drag anywhere</div>
+  <div class="hint">Tilt from one song to the other: its vocals arrive first, over the beat that&rsquo;s playing, then its beat takes over &middot; tilt away for low-pass &middot; tilt toward you for high-pass &middot; shake to drop a one-shot &middot; swipe a deck up or down to change song &middot; hold a deck to stutter it &middot; no tilt sensor? drag anywhere</div>
   <div class="hint" id="ver" style="color:#444"></div>
 </div>
 
@@ -201,7 +201,7 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
     <button class="x" id="closeSearch">&#10005;</button>
   </div>
   <div class="tabs" id="tabs">
-    <button data-src="itunes">Charts<small>30s hits</small></button>
+    <button data-src="itunes">Songs<small>search + charts</small></button>
     <button data-src="spotify">Spotify<small>playlists</small></button>
     <button data-src="audius">Audius<small>full songs</small></button>
     <button data-src="files">Files<small>your audio</small></button>
@@ -232,9 +232,11 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
       <div class="seg" id="segKey"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
     <div class="row"><div class="lab">Match guide<small>Checks the songs in your lists in the background and ranks what fits the other deck. Uses data.</small></div>
       <div class="seg" id="segGuide"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
-    <div class="row"><div class="lab">Clean blend<small>When two songs are in clashing keys, only one song&rsquo;s melody plays at a time and the other lends its drums. Tilt past a third of the way to hand the melody over. Auto does this only when the keys clash.</small></div>
-      <div class="seg" id="segClean"><button data-v="auto">AUTO</button><button data-v="always">ALWAYS</button><button data-v="off">OFF</button></div></div>
-    <div class="row"><div class="lab">Bass swap<small>Only the louder deck keeps its bass, so two kicks and basslines don&rsquo;t pile up.</small></div>
+    <div class="row"><div class="lab">Blend<small>Mashup: one beat at a time. As you tilt across, the other song&rsquo;s vocals come in over the beat that&rsquo;s playing; go all the way and its beat takes over. Classic: both whole songs, crossfaded.</small></div>
+      <div class="seg" id="segBlend"><button data-v="mashup">MASHUP</button><button data-v="classic">CLASSIC</button></div></div>
+    <div class="row"><div class="lab">Real stems<small id="stemNote">Splits each song into vocals and beat on this device. First use downloads about 50 MB.</small></div>
+      <div class="seg" id="segStems"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
+    <div class="row"><div class="lab">Bass swap<small>In a classic blend, only the louder deck keeps its bass, so two kicks and basslines don&rsquo;t pile up.</small></div>
       <div class="seg" id="segBass"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
     <div class="row"><div class="lab">Tilt range<small>How far you tilt for a full fade.</small></div>
       <div class="seg" id="segRange"><button data-v="22">TIGHT</button><button data-v="35">NORMAL</button><button data-v="50">WIDE</button></div></div>
@@ -565,6 +567,19 @@ function analyze(a){
   // key
   let key=keyFromAcc(keySpectrum(x,sr,c0,c0+span));
   if (a.hintKey && typeof a.hintKey.pc==='number') key={pc:a.hintKey.pc, minor:!!a.hintKey.minor, conf:1, r:1, meta:true};
+  // one-bar drum picture, in 8th notes from this song's (guessed) bar start
+  const pk=new Float32Array(8), ph=new Float32Array(8); let pn=0;
+  const hiE=new Float32Array(eAll.length); for (let i=0;i<hiE.length;i++) hiE[i]=Math.max(0,eAll[i]/mA-eLow[i]/mL*(mL/mA));
+  for (let b=0;b<nBars;b++){
+    for (let j=0;j<8;j++){
+      const f=Math.round(fOf(bar0+(b*4+j*0.5)*T)); let m1=0, m2=0;
+      for (let q=f-2;q<=f+3;q++) if (q>=0&&q<eLow.length){ if (eLow[q]>m1) m1=eLow[q]; if (hiE[q]>m2) m2=hiE[q]; }
+      pk[j]+=m1; ph[j]+=m2;
+    }
+    pn++;
+  }
+  const unit=v=>{ let m=0; for (let j=0;j<8;j++) m+=v[j]; m/=8; let q=0; for (let j=0;j<8;j++){ v[j]-=m; q+=v[j]*v[j]; } q=Math.sqrt(q)||1; for (let j=0;j<8;j++) v[j]/=q; return v; };
+  const pat={k:unit(pk), h:unit(ph)};
   const barEnergy=new Float32Array(nBars);
   for (let j=0;j<nBars;j++) barEnergy[j]=Math.sqrt(barE[j]);
   if (!a.noCache){                                 // background scans only want the numbers, not the envelope
@@ -572,7 +587,7 @@ function analyze(a){
     if (cache.size>80) cache.delete(cache.keys().next().value);
   }
   return {bpm:tp.bpm, beatSec:T, beat0, downbeat:down, bar0, nBars, phrase, barEnergy, key,
-          tempoConf:tp.conf, downConf: dbBest>0? (dbBest-dbSecond)/dbBest : 0, hinted:tp.hinted, dur};
+          tempoConf:tp.conf, downConf: dbBest>0? (dbBest-dbSecond)/dbBest : 0, hinted:tp.hinted, dur, pat};
 }
 
 /* ---------- local grid refinement around a loop ---------- */
@@ -623,8 +638,9 @@ function resampleCirc(src, outLen){
    lands on its exact grid position, so drums stay on the grid; in between, segments are
    slid by a few ms to keep the waveform continuous. Output is written circularly, so the
    loop point is just another crossfade. */
-function stretchLoop(inL, inR, start, sliceIn, nSlices, Lint, sr, anchors){
+function stretchLoop(inL, inR, start, sliceIn, nSlices, Lint, sr, anchors, ex){
   const outL=new Float32Array(Lint), outR=new Float32Array(Lint);
+  const exIn=ex||[], exOut=exIn.map(()=>new Float32Array(Lint));
   const sliceOut=Lint/nSlices, alpha=sliceOut/sliceIn;
   const V=Math.max(8,Math.min(Math.round(0.006*sr),Math.floor(sliceOut/4)));
   const M=Math.max(1,Math.round(sliceOut/(0.028*sr)));
@@ -665,10 +681,11 @@ function stretchLoop(inL, inR, start, sliceIn, nSlices, Lint, sr, anchors){
       const w = i<V ? ramp[i] : (i>=len-V ? 1-ramp[i-(len-V)] : 1);
       let oi=(outStart+i)%Lint; if (oi<0) oi+=Lint;
       outL[oi]+=w*inL[si]; outR[oi]+=w*inR[si];
+      for (let c=0;c<exIn.length;c++) exOut[c][oi]+=w*exIn[c][si];
     }
     prevIn=inPos; prevOut=outStart; first=false;
   }
-  return [outL,outR];
+  return [outL,outR].concat(exOut);
 }
 function directLoop(inp, start, srcLen, outLen, V){
   const out=new Float32Array(outLen), step=srcLen/outLen;
@@ -795,10 +812,12 @@ function render(p){
   const nSlices=p.bars*16, sliceIn=beatSec*sr/4;
   const Lout=p.bars*p.barLen, pr=p.pitchRatio||1;
   const srcLen=nSlices*sliceIn;
-  let L, R, mode;
+  let L, R, mode, VL=null, VR=null;
+  const hasV=!!(p.VL&&p.VR);
   if (pr===1 && Math.abs(Lout/srcLen-1)<0.0015){
     const V=Math.round(0.006*sr);
     L=directLoop(p.L,start,srcLen,Lout,V); R=directLoop(p.R,start,srcLen,Lout,V); mode='direct';
+    if (hasV){ VL=directLoop(p.VL,start,srcLen,Lout,V); VR=directLoop(p.VR,start,srcLen,Lout,V); }
   } else {
     const anchors=new Uint8Array(nSlices); anchors[0]=1;
     if (ref){
@@ -813,22 +832,126 @@ function render(p){
       for (let j=0;j<nSlices;j+=2) anchors[j]=1;
     }
     const Lint=Math.round(Lout*pr);
-    const o=stretchLoop(p.L,p.R,start,sliceIn,nSlices,Lint,sr,anchors);
-    if (Lint===Lout){ L=o[0]; R=o[1]; } else { L=resampleCirc(o[0],Lout); R=resampleCirc(o[1],Lout); }
+    const o=stretchLoop(p.L,p.R,start,sliceIn,nSlices,Lint,sr,anchors,hasV?[p.VL,p.VR]:null);
+    const fin=x=>Lint===Lout? x : resampleCirc(x,Lout);
+    L=fin(o[0]); R=fin(o[1]);
+    if (hasV){ VL=fin(o[2]); VR=fin(o[3]); }
     mode='stretch';
   }
   let s=0, pk=0;
   for (let i=0;i<Lout;i+=2){ const v=0.5*(L[i]+R[i]); s+=v*v; const a=Math.max(Math.abs(L[i]),Math.abs(R[i])); if (a>pk) pk=a; }
   const rms=Math.sqrt(s/Math.max(1,Lout/2));
   if (p.split===false) return {L, R, startT, beatSec, rms, peak:pk, mode};
-  const sp=hpss(L,R,sr);
-  let HL=sp[0], HR=sp[1]; const PL=sp[2], PR=sp[3];
-  if (p.role===2){ const v=applyRole(HL,HR,sr,1); HL=v[0]; HR=v[1]; }    // vocal-ish: centre and mid band of the drumless half
+  // two layers that add back up to the song exactly: the vocal stem, and everything else (the beat)
   const rmsOf=(a,b)=>{ let q=0; for (let i=0;i<Lout;i+=2){ const v=0.5*(a[i]+b[i]); q+=v*v; } return Math.sqrt(q/Math.max(1,Lout/2)); };
-  return {HL, HR, PL, PR, startT, beatSec, rms, rmsH:rmsOf(HL,HR), rmsP:rmsOf(PL,PR), peak:pk, mode};
+  if (!hasV) return {IL:L, IR:R, VL:null, VR:null, stems:false, startT, beatSec, rms, rmsI:rms, rmsV:0, peak:pk, mode};
+  for (let i=0;i<Lout;i++){ L[i]-=VL[i]; R[i]-=VR[i]; }
+  return {IL:L, IR:R, VL, VR, stems:true, startT, beatSec, rms, rmsI:rmsOf(L,R), rmsV:rmsOf(VL,VR), peak:pk, mode};
 }
 
-return {analyze, render, _int:{onsetEnv, estimateTempo, stretchLoop, keyFromChroma, keyFromAcc, keySpectrum, applyRole, hpss, resampleCirc, LEAD}};
+/* ---------- drum patterns: line two songs up by what their drums do, not by a guess at "beat one" ----------
+   Each song gets a picture of one bar: how hard the low end (kick) and the rest (snare, clap, hats) hit on
+   each 8th note. Two songs sit right together when those pictures overlap, whichever beat each one calls "one". */
+function patShift(pa, pb){
+  if (!pa||!pb) return {shift:0, conf:0};
+  const sc=[0,0,0,0];
+  for (let d=0;d<4;d++){ let v=0; for (let j=0;j<8;j++) v+=pa.k[j]*pb.k[(j+2*d)%8]+0.8*pa.h[j]*pb.h[(j+2*d)%8]; sc[d]=v; }
+  /* Measured on real songs: the picture reliably tells an odd shift from an even one (kick landing on snare
+     is what sounds wrong), but a drum pattern usually repeats every two beats, so 0 vs 2 is only taken when clear. */
+  const even=Math.max(sc[0],sc[2]), odd=Math.max(sc[1],sc[3]);
+  if (odd-even>0.2) return {shift: sc[1]>=sc[3]? 1 : 3, conf:odd-even, sc};
+  if (sc[2]-sc[0]>0.4 && even-odd>0.2) return {shift:2, conf:sc[2]-sc[0], sc};
+  return {shift:0, conf:0, sc};
+}
+
+return {analyze, render, patShift, _int:{onsetEnv, estimateTempo, stretchLoop, keyFromChroma, keyFromAcc, keySpectrum, applyRole, hpss, resampleCirc, LEAD}};
+}
+
+/* ============================================================
+   Real stems. A small neural network (Spleeter, MIT licence, from Deezer) looks at the song's spectrogram
+   and says, for every moment and every pitch, how much of the sound is the singer. That map is laid over
+   the song to lift the vocals out; the beat is then simply the song minus the vocals, so the two layers
+   always add back up to the original. Runs on the device; nothing is uploaded.
+   ============================================================ */
+function StemsModule(){
+'use strict';
+const N=4096, HOP=1024, F=1024, T=512, MSR=44100;
+const cosT=new Float32Array(N/2), sinT=new Float32Array(N/2), rev=new Uint16Array(N), win=new Float32Array(N);
+for (let i=0;i<N/2;i++){ cosT[i]=Math.cos(2*Math.PI*i/N); sinT[i]=Math.sin(2*Math.PI*i/N); }
+for (let i=0;i<N;i++){ let r=0; for (let b=0;b<12;b++) if (i&(1<<b)) r|=1<<(11-b); rev[i]=r; win[i]=0.5-0.5*Math.cos(2*Math.PI*i/N); }
+function fft(re, im){                                  // in place, forward
+  for (let i=0;i<N;i++){ const j=rev[i]; if (j>i){ let t=re[i]; re[i]=re[j]; re[j]=t; t=im[i]; im[i]=im[j]; im[j]=t; } }
+  for (let size=2;size<=N;size<<=1){
+    const half=size>>1, step=N/size;
+    for (let s=0;s<N;s+=size){
+      for (let k=0, q=0;k<half;k++, q+=step){
+        const c=cosT[q], sn=-sinT[q], a=s+k, b=a+half;
+        const tr=re[b]*c-im[b]*sn, ti=re[b]*sn+im[b]*c;
+        re[b]=re[a]-tr; im[b]=im[a]-ti; re[a]+=tr; im[a]+=ti;
+      }
+    }
+  }
+}
+function lowCopy(x, sr){                               // 44.1 kHz copy for the network (it only looks at loudness, so simple interpolation is enough)
+  if (sr===MSR) return x;
+  const r=sr/MSR, n=Math.floor(x.length/r), out=new Float32Array(n), last=x.length-1;
+  for (let i=0;i<n;i++){ const p=i*r, a=Math.floor(p), f=p-a; out[i]=x[a]*(1-f)+x[a<last?a+1:last]*f; }
+  return out;
+}
+const nFrames=len=>1+Math.floor((len+N)/HOP);          // signal padded by N at both ends
+function frameInto(x, j, re, im){                      // frame j of the padded signal, windowed
+  const o=j*HOP-N, n=x.length;
+  for (let i=0;i<N;i++){ const p=o+i; re[i]=(p>=0&&p<n)? x[p]*win[i] : 0; im[i]=0; }
+}
+/* run(input: Float32Array[2*512*1024]) -> Promise<Float32Array[2*512*1024]> : the network, one 12-second block */
+async function separate(L, R, sr, run, onProgress){
+  const chans=[L,R], n=L.length, re=new Float32Array(N), im=new Float32Array(N);
+  const lo=chans.map(c=>lowCopy(c,sr)), nfL=nFrames(lo[0].length);
+  const mask=new Float32Array(2*nfL*F);                // first the loudness picture, then overwritten with the vocal mask
+  for (let c=0;c<2;c++) for (let j=0;j<nfL;j++){
+    frameInto(lo[c],j,re,im); fft(re,im);
+    const o=(c*nfL+j)*F; for (let k=0;k<F;k++) mask[o+k]=Math.sqrt(re[k]*re[k]+im[k]*im[k]);
+  }
+  const splits=Math.ceil(nfL/T), inp=new Float32Array(2*T*F);
+  for (let s=0;s<splits;s++){
+    inp.fill(0);
+    const cnt=Math.min(T,nfL-s*T);
+    for (let c=0;c<2;c++) inp.set(mask.subarray((c*nfL+s*T)*F,(c*nfL+s*T+cnt)*F), c*T*F);
+    const y=await run(inp.slice());
+    for (let c=0;c<2;c++) for (let q=0;q<cnt*F;q++){
+      const o=(c*nfL+s*T)*F+q, m=y[c*T*F+q]/(mask[o]+1e-8), mm=m<0?0:m>1?1:m;
+      mask[o]=mm*mm;
+    }
+    if (onProgress) onProgress((s+1)/splits);
+  }
+  // lay the mask over the song at its own sample rate and rebuild the vocal
+  const nfH=nFrames(n), out=[new Float32Array(n), new Float32Array(n)], wsum=new Float32Array(n);
+  const tr=MSR/sr, fr=sr/MSR, half=N/2;
+  const k0=new Int32Array(half+1), kf=new Float32Array(half+1);
+  for (let k=0;k<=half;k++){ const p=k*fr, a=Math.floor(p); if (a>=F-1){ k0[k]=-1; } else { k0[k]=a; kf[k]=p-a; } }
+  for (let j=0;j<nfH;j++){ const o=j*HOP-N; for (let i=0;i<N;i++){ const p=o+i; if (p>=0&&p<n) wsum[p]+=win[i]*win[i]; } }
+  for (let c=0;c<2;c++){
+    const x=chans[c], dst=out[c];
+    for (let j=0;j<nfH;j++){
+      frameInto(x,j,re,im); fft(re,im);
+      const tj=j*tr; let j0=Math.floor(tj); const fj=tj-j0; if (j0>nfL-1) j0=nfL-1; const j1=j0<nfL-1? j0+1 : j0;
+      const r0=(c*nfL+j0)*F, r1=(c*nfL+j1)*F;
+      for (let k=0;k<=half;k++){
+        let m=0; const a=k0[k];
+        if (a>=0){ const f=kf[k]; m=(mask[r0+a]*(1-f)+mask[r0+a+1]*f)*(1-fj)+(mask[r1+a]*(1-f)+mask[r1+a+1]*f)*fj; }
+        re[k]*=m; im[k]*=m;
+        if (k>0&&k<half){ re[N-k]=re[k]; im[N-k]=-im[k]; }
+      }
+      for (let i=0;i<N;i++) im[i]=-im[i];              // inverse by conjugation
+      fft(re,im);
+      const o=j*HOP-N;
+      for (let i=0;i<N;i++){ const p=o+i; if (p>=0&&p<n) dst[p]+=re[i]/N*win[i]; }
+    }
+    for (let i=0;i<n;i++) dst[i]/=(wsum[i]>1e-8? wsum[i] : 1);
+  }
+  return out;
+}
+return {separate, N, HOP, F, T};
 }
 
 
@@ -848,11 +971,11 @@ const store = {
   set(k, v){ try{ localStorage.setItem('xf_' + k, JSON.stringify(v)); }catch(e){} }
 };
 const S = { bars:store.get('bars',8), keyMatch:store.get('keyMatch',true), range:store.get('range',35),
-            swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), guide:store.get('guide',true), matchSort:store.get('matchSort',true), fx:store.get('fx','filter'), clean:store.get('clean','auto'), src:store.get('src','itunes') };
+            swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), guide:store.get('guide',true), matchSort:store.get('matchSort',true), fx:store.get('fx','filter'), blend:store.get('blend','mashup'), stems:store.get('stems',true), src:store.get('src','itunes') };
 
 /* ---------- version: phones cache this page hard, so say which build is running and offer the newer one ---------- */
-const BUILD = '1210-0212';
-$('ver').textContent = 'VERSION 6.2 · BUILD ' + BUILD;
+const BUILD = '1210-0256';
+$('ver').textContent = 'VERSION 7 · BUILD ' + BUILD;
 let lastUpdateCheck = 0;
 async function checkUpdate(){
   if (location.protocol !== 'https:' || Date.now() - lastUpdateCheck < 120000) return;
@@ -889,8 +1012,112 @@ function pump(){
   worker.postMessage({id:j.id, fn:j.fn, arg:j.arg}, j.transfer || []);
 }
 function dsp(fn, arg, transfer, low){
+  if (window.__xfFail && fn === 'render' && !low){ window.__xfFail--; return Promise.reject(new Error('TEST FAILURE')); }   // used by the automated tests only
   if (!worker) return new Promise((res, rej) => setTimeout(() => { try{ res(DSP[fn](arg)); }catch(e){ rej(e); } }, 0));
   return new Promise((res, rej) => { (low ? loQ : hiQ).push({id:++jobN, fn, arg, transfer, res, rej}); pump(); });
+}
+
+/* ---------- real stems: a second worker runs the separation network so the music never waits on it ---------- */
+const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/';
+const STEM_PARTS = ['stems-model-1.bin', 'stems-model-2.bin'], STEM_MAX = 61;
+const STEM = { state:'idle', err:'', worker:null, ready:null, jobs:new Map(), n:0, cache:new Map(), pending:new Map(), q:[], busy:false, done:0, ms:0 };
+function stemStatus(){
+  const base = 'Splits each song into vocals and beat on this device. ';
+  return !S.stems ? base + 'Off: songs play whole.' : STEM.state === 'ready' ? base + 'Ready' + (STEM.done ? ' · about ' + (STEM.ms / STEM.done / 1000).toFixed(1) + ' s a song on this device.' : '.')
+    : STEM.state === 'loading' ? base + 'Getting ready (one-time download, about 50 MB)…' : STEM.state === 'failed' ? 'Not available: ' + STEM.err + '. Songs play whole.' : base + 'First use downloads about 50 MB.';
+}
+async function stemModel(){
+  let cache = null; try{ cache = await caches.open('xf-stems-1'); }catch(e){}
+  const bufs = [];
+  for (const name of STEM_PARTS){
+    const url = new URL(name, location.href).href;
+    let r = cache ? await cache.match(url) : null;
+    if (!r){
+      r = await fetch(url);
+      if (!r.ok) throw new Error('the model files are not on the site yet');
+      if (cache) try{ await cache.put(url, r.clone()); }catch(e){}
+    }
+    bufs.push(new Uint8Array(await r.arrayBuffer()));
+  }
+  const all = new Uint8Array(bufs.reduce((n, b) => n + b.length, 0)); let o = 0;
+  bufs.forEach(b => { all.set(b, o); o += b.length; });
+  return all.buffer;
+}
+function stemCall(msg, transfer){
+  return new Promise((res, rej) => { const id = ++STEM.n; STEM.jobs.set(id, {res, rej}); msg.id = id; STEM.worker.postMessage(msg, transfer || []); });
+}
+function stemInit(){
+  if (STEM.ready) return STEM.ready;
+  STEM.state = 'loading';
+  STEM.ready = (async () => {
+    const model = await stemModel();
+    const src = 'importScripts(' + JSON.stringify(ORT_BASE + 'ort.wasm.min.js') + ');ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=' + JSON.stringify(ORT_BASE) + ';'
+      + 'const ST=(' + StemsModule.toString() + ')();var sess=null;'
+      + 'onmessage=async function(ev){var m=ev.data;try{'
+      + 'if(m.type==="init"){sess=await ort.InferenceSession.create(new Uint8Array(m.model),{executionProviders:["wasm"]});postMessage({id:m.id,ok:true});return;}'
+      + 'var run=async function(inp){var o=await sess.run({x:new ort.Tensor("float32",inp,[2,1,512,1024])});return o.y.data;};'
+      + 'var v=await ST.separate(m.L,m.R,m.sr,run);postMessage({id:m.id,ok:true,VL:v[0],VR:v[1]},[v[0].buffer,v[1].buffer]);'
+      + '}catch(err){postMessage({id:m.id,ok:false,err:String(err&&err.message||err)});}};';
+    STEM.worker = new Worker(URL.createObjectURL(new Blob([src], {type:'text/javascript'})));
+    STEM.worker.onmessage = ev => { const j = STEM.jobs.get(ev.data.id); if (!j) return; STEM.jobs.delete(ev.data.id); ev.data.ok ? j.res(ev.data) : j.rej(new Error(ev.data.err)); };
+    STEM.worker.onerror = e => { const all = Array.from(STEM.jobs.values()); STEM.jobs.clear(); all.forEach(j => j.rej(new Error('the stems engine could not start' + (e && e.message ? ' (' + e.message + ')' : '')))); };
+    await stemCall({type:'init', model}, [model]);
+    STEM.state = 'ready';
+  })();
+  STEM.ready.catch(e => { STEM.state = 'failed'; STEM.err = String(e && e.message || e); console.warn('stems', e); });
+  return STEM.ready;
+}
+const stemsWanted = buf => S.stems && STEM.state !== 'failed' && buf && buf.duration <= STEM_MAX;
+function stemsOf(id, buf){                              // finished stems for this song, or null
+  const hit = STEM.cache.get(id);
+  return hit && S.stems && (!buf || hit.n === buf.length) ? hit : null;
+}
+function stemsFor(desc, buf, urgent){                   // cut (or fetch from memory) the stems for a song; resolves null when there are none to be had
+  if (!stemsWanted(buf)) return Promise.resolve(null);
+  const hit = stemsOf(desc.id, buf);
+  if (hit){ STEM.cache.delete(desc.id); STEM.cache.set(desc.id, hit); return Promise.resolve(hit); }
+  let job = STEM.pending.get(desc.id);
+  if (!job){ job = { id:desc.id, buf }; job.p = new Promise(res => job.res = res); STEM.pending.set(desc.id, job); STEM.q.push(job); }
+  if (urgent){ const k = STEM.q.indexOf(job); if (k > 0){ STEM.q.splice(k, 1); STEM.q.unshift(job); } }
+  stemPump();
+  return job.p;
+}
+async function stemPump(){
+  if (STEM.busy) return; STEM.busy = true;
+  try{
+    while (STEM.q.length){
+      const job = STEM.q.shift(); let out = null;
+      try{
+        store.set('stemTry', (store.get('stemTry', 0) || 0) + 1);
+        await stemInit();
+        const b = job.buf, L = b.getChannelData(0).slice(), R = b.getChannelData(b.numberOfChannels > 1 ? 1 : 0).slice(), t0 = performance.now();
+        const r = await stemCall({type:'sep', L, R, sr:b.sampleRate}, [L.buffer, R.buffer]);
+        STEM.ms += performance.now() - t0; STEM.done++; store.set('stemTry', 0);
+        out = { VL:r.VL, VR:r.VR, n:b.length };
+        STEM.cache.set(job.id, out);
+        while (STEM.cache.size > 6) STEM.cache.delete(STEM.cache.keys().next().value);
+      }catch(e){ store.set('stemTry', 0); console.warn('stems', e); if (STEM.state !== 'ready' && STEM.state !== 'failed'){ STEM.state = 'failed'; STEM.err = String(e && e.message || e); } }
+      STEM.pending.delete(job.id); job.res(out);
+    }
+  } finally { STEM.busy = false; }
+}
+function upgradeStems(i){                               // the deck is playing the whole song; swap in its vocal and beat layers when they are ready
+  const d = decks[i]; if (!d.loop || d.stems || !stemsWanted(d.buf)) return;
+  const desc = d.desc;
+  stemsFor(desc, d.buf, true).then(st => {
+    if (!st || decks[i].desc !== desc || decks[i].stems) return;
+    enqueue(async () => {
+      const d = decks[i]; if (d.desc !== desc || d.stems || !d.loop) return;
+      const a0 = anchor;
+      commit(await computeFresh(i, {desc, buf:d.buf, an:d.an}, { startBar:d.startBar, nudge:d.nudge, role:d.role, asAnchor:i === a0, fixedTempo:true }));
+      anchor = a0;
+    });
+  });
+}
+
+if (S.stems && (store.get('stemTry', 0) || 0) >= 2){    // it died twice mid-split: this device cannot hold it
+  S.stems = false; store.set('stems', false); store.set('stemTry', 0);
+  setTimeout(() => toast('REAL STEMS TURNED OFF — THIS DEVICE RAN OUT OF ROOM FOR THEM. SONGS PLAY WHOLE.'), 1500);
 }
 
 /* ---------- state ---------- */
@@ -899,10 +1126,18 @@ let paused = false, anchor = 0;
 const clock = { bpm:0, barLen:0, t0:0, valid:false, manual:false };
 const barDur = () => clock.barLen / ctx.sampleRate;
 const decks = [0,1].map(i => ({ i, desc:null, buf:null, an:null, loop:null, bars:0, mult:1, startBar:0, nudge:0, st:0,
-  sound:null, src:null, srcGain:null, hp:null, lp:null, shelf:null, gain:null, crate:[], crateIdx:-1, loadSeq:0, busy:'', level:.7, role:0, hrole:0, roll:null, trim:1, startWhen:0, startOffset:0, loopP:null, srcs:null, rmsH:.1, rmsP:.1, auto:false }));
+  sound:null, src:null, srcGain:null, hp:null, lp:null, shelf:null, gain:null, crate:[], crateIdx:-1, loadSeq:0, busy:'', level:.7, role:0, roll:null, trim:1, startWhen:0, startOffset:0, loopV:null, stems:false, noVox:false, srcs:null, rmsI:.1, rmsV:0, auto:'' }));
 const anCache = new Map();
 let chain = Promise.resolve();
 const enqueue = fn => (chain = chain.then(fn).catch(err => { console.error(err); toast(String(err && err.message || err)); }));
+const snapClock = () => ({ bpm:clock.bpm, barLen:clock.barLen, t0:clock.t0, valid:clock.valid, manual:clock.manual });
+function restoreClock(c){ if (c.barLen !== clock.barLen || c.valid !== clock.valid){ Object.assign(clock, c); if (c.bpm) fxDelay.delayTime.setValueAtTime(Math.min(1.4, 60 / c.bpm * 0.75), ctx.currentTime); } }
+/* a change to one deck (move, shift, part): if it fails, the deck goes back to exactly what it was playing */
+const deckJob = (i, fn) => enqueue(async () => {
+  const c0 = snapClock();
+  try{ await fn(); }
+  catch(e){ restoreClock(c0); const d = decks[i]; if (d.busy){ d.busy = ''; drawDeck(i); } throw e; }
+});
 
 /* ---------- deck DOM ---------- */
 $('stage').innerHTML = [0,1].map(i => `
@@ -975,6 +1210,7 @@ async function requestMotion(){
     window.addEventListener('devicemotion', onShake);
   }catch(e){ toast('TILT UNAVAILABLE — DRAG TO MIX'); }
 }
+window.addEventListener('pointerdown', () => { if (ctx && !paused && ctx.state !== 'running') ctx.resume().catch(() => {}); }, true);
 let wakeLock = null;
 async function wake(){ try{ if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); }catch(e){} }
 document.addEventListener('visibilitychange', () => {
@@ -982,34 +1218,41 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- mix ---------- */
-let tiltRoll = 0, melodyOwner = 0;
-/* Clean blend. Two full songs in clashing keys sound wrong however tight the beat is, and drums have no key.
-   So when the keys clash, one deck owns the melody and the other contributes only its drums; tilting past
-   about a third of the way hands the melody to the other deck. */
-function keysAgree(){ const a = decks[0].sound, b = decks[1].sound; return keyOK(a) && keyOK(b) && keyRank(a, b) <= 2; }
-function blendClean(){
-  const a = decks[0], b = decks[1];
-  if (S.clean === 'off' || !a.loop || !b.loop || a.role !== 0 || b.role !== 0) return false;
-  return S.clean === 'always' || !keysAgree();
+let tiltRoll = 0, beatOwner = 0;
+/* Mashup blend. Two whole songs on top of each other fight: two drum kits, two basslines, two singers.
+   So only one beat plays at a time. Tilting toward the other song brings its VOCALS in over the beat that is
+   playing (and fades out the first singer); going all the way across hands the beat over too.
+   Coming back the other way does the same in reverse, so the middle of the tilt is always a real mashup. */
+const ss = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const canPart = d => d.loop && d.stems;                 // this deck has real vocal and beat layers
+function mixPlan(p){
+  const a = decks[0], b = decks[1], H = Math.PI / 2;
+  const eq = [Math.cos(p * H), Math.sin(p * H)];
+  const part = d => canPart(d) ? d.role : 0;
+  const mash = S.blend === 'mashup' && canPart(a) && canPart(b) && a.role === 0 && b.role === 0 && !(a.noVox && b.noVox);
+  if (!mash) return { mash:false, deck:eq, I:[part(a) === 2 ? 0 : 1, part(b) === 2 ? 0 : 1], V:[part(a) === 1 ? 0 : 1, part(b) === 1 ? 0 : 1] };
+  const I = [0, 0], V = [0, 0];
+  if (a.noVox !== b.noVox){                             // one of them has no singer: its beat carries the other song's vocals through the middle
+    const inst = a.noVox ? 0 : 1, q = inst === 1 ? p : 1 - p;
+    const x = ss(0.12, 0.42, q), y = ss(0.6, 0.9, q);
+    I[inst] = Math.sin(x * H); I[1 - inst] = Math.cos(x * H); V[inst] = I[inst]; V[1 - inst] = Math.cos(y * H);
+    return { mash:true, deck:[1, 1], I, V };
+  }
+  if (p > 0.88) beatOwner = 1; else if (p < 0.12) beatOwner = 0;
+  const o = beatOwner, x = ss(0.12, 0.42, o === 0 ? p : 1 - p);
+  I[o] = 1; V[o] = Math.cos(x * H); V[1 - o] = Math.sin(x * H);
+  return { mash:true, deck:[1, 1], I, V };
 }
-function blendH(){
-  if (!blendClean()) return [1, 1];
-  const p = (xf + 1) / 2;
-  if (p > 0.64) melodyOwner = 1; else if (p < 0.36) melodyOwner = 0;
-  return melodyOwner === 0 ? [1, 0] : [0, 1];
-}
-function partGains(d, bh){                             // role: 0 full, 1 no drums, 2 vocals, 3 drums only
-  if (d.role === 3) return { H:0, P:clamp(0.13 / Math.max(d.rmsP, 1e-4), 0.4, 3) };
-  if (d.role === 1 || d.role === 2) return { H:clamp(0.16 / Math.max(d.rmsH, 1e-4), 0.4, 2.5), P:0 };
-  if (bh === 0) return { H:0, P:Math.max(d.trim, Math.min(3, 0.11 / Math.max(d.rmsP, 1e-4))) };   // lending only its drums: bring them up so they are heard under the other song
-  return { H:d.trim, P:d.trim };
+function layerGains(d, mp){
+  const lone = canPart(d) && d.role === 2;              // vocals on their own are quiet: lift them
+  return { I:mp.I[d.i] * d.trim, V:mp.V[d.i] * d.trim * (mp.mash ? 1.12 : lone ? clamp(0.1 / Math.max(d.rmsV * d.trim, 1e-4), 1, 2.2) : 1) };
 }
 let xf = 0;      // -1 = all deck one (left) ... +1 = all deck two (right)
 let tiltV = 0;   // -1 = toward you (high-pass) ... +1 = away (low-pass)
 function applyMix(){
   if (!ctx) return;
   const t = ctx.currentTime, p = (xf + 1) / 2;
-  const gA = Math.cos(p * Math.PI / 2), gB = Math.sin(p * Math.PI / 2);      // equal power
+  const mp = mixPlan(p), gA = mp.deck[0], gB = mp.deck[1];
   decks[0].gain.gain.setTargetAtTime(gA < .02 ? 0 : gA, t, .03);
   decks[1].gain.gain.setTargetAtTime(gB < .02 ? 0 : gB, t, .03);
   let lpF = 20000, hpF = 10, wantRoll = 0, echo = 0;
@@ -1023,24 +1266,26 @@ function applyMix(){
   if (wantRoll !== tiltRoll || (wantRoll && decks.some(d => d.loop && !d.roll && !d.held))){ tiltRoll = wantRoll; decks.forEach(d => { if (d.held) return; wantRoll ? rollStart(d.i, wantRoll) : rollEnd(d.i); }); }
   fxSend.gain.setTargetAtTime(echo, t, .05);
   decks.forEach(d => { d.lp.frequency.setTargetAtTime(lpF, t, .04); d.hp.frequency.setTargetAtTime(hpF, t, .04); });
-  // each deck plays as two layers, melody and drums; set how much of each is heard
-  const clean = blendClean(), bh = blendH();
+  // each deck plays as two layers, vocals and beat; set how much of each is heard
   decks.forEach(d => {
-    if (d.srcs){ const g = partGains(d, bh[d.i]); d.srcs.forEach(x => x.g.gain.setTargetAtTime(g[x.kind], t, .05)); }
-    const auto = clean && bh[d.i] === 0;
-    if (auto !== d.auto){ d.auto = auto; drawRole(d.i); }
+    if (d.srcs){ const g = layerGains(d, mp); d.srcs.forEach(x => x.g.gain.setTargetAtTime(g[x.kind], t, x.kind === 'I' && mp.mash ? .035 : .05)); }
+    let lab = '';
+    if (mp.mash && d.role === 0){ const hasI = mp.I[d.i] > 0.5, hasV = mp.V[d.i] > 0.5 && !d.noVox; lab = hasI && hasV ? 'FULL MIX' : hasI ? 'BEAT' : hasV ? 'VOCALS' : 'OFF'; }
+    if (lab !== d.auto){ d.auto = lab; drawRole(d.i); }
   });
-  // bass swap: the low end crosses over around the middle, so only one kick and bassline is ever in charge
+  // bass swap (classic blend only; in a mashup just one beat is playing): the low end crosses over around the middle
   let la = 0, lb = 0;
-  if (S.bassSwap && !clean && decks[0].loop && decks[1].loop && decks[0].role < 2 && decks[1].role < 2){   // vocal and drum parts have no bass to swap; in a clean blend the melody owner keeps its bass
+  const hasBeat = d => !(canPart(d) && d.role === 2);
+  if (S.bassSwap && !mp.mash && decks[0].loop && decks[1].loop && hasBeat(decks[0]) && hasBeat(decks[1])){
     const th = clamp((p - 0.3) / 0.4, 0, 1) * Math.PI / 2;
     la = Math.max(-30, 20 * Math.log10(Math.max(1e-3, Math.cos(th))));
     lb = Math.max(-30, 20 * Math.log10(Math.max(1e-3, Math.sin(th))));
   }
   decks[0].shelf.gain.setTargetAtTime(la, t, .03); decks[1].shelf.gain.setTargetAtTime(lb, t, .03);
-  decks[0].level = gA; decks[1].level = gB;
-  $('deck0').style.setProperty('--lvl', gA.toFixed(3));
-  $('deck1').style.setProperty('--lvl', gB.toFixed(3));
+  const lv = i => mp.mash ? Math.max(mp.I[i], mp.V[i] * (decks[i].noVox ? 0 : 1)) : mp.deck[i];
+  decks[0].level = lv(0); decks[1].level = lv(1);
+  $('deck0').style.setProperty('--lvl', decks[0].level.toFixed(3));
+  $('deck1').style.setProperty('--lvl', decks[1].level.toFixed(3));
 }
 
 /* ---------- tilt + shake ---------- */
@@ -1109,7 +1354,7 @@ function rollStart(i, beats){
 function rollEnd(i){
   const d = decks[i]; if (!d.roll) return;
   d.roll = null; $('deck' + i).classList.remove('rolling');
-  if (d.loop) launch(i, blendH()[i]);
+  if (d.loop) launch(i);
 }
 
 /* shake = a one-shot dropped on top of the mix, like the original's samples (all synthesized here) */
@@ -1254,8 +1499,11 @@ const SRC = {
         try{ data = await jsonp(url); }
         catch(e2){ throw (/HTTP (403|429)/.test(e.message || '') ? new Error('ITUNES IS BUSY — WAIT A FEW SECONDS AND SEARCH AGAIN') : e); }
       }
-      const list = (data.results || []).filter(r => r.previewUrl).map(r => ({ id:'it:' + r.trackId, src:'itunes', title:r.trackName, artist:r.artistName,
-        art:(r.artworkUrl100 || '').replace('100x100', '300x300'), thumb:r.artworkUrl100 || '', url:r.previewUrl, link:r.trackViewUrl || '', dur:30, durMs:r.trackTimeMillis || 0 }));
+      const seen = new Set(), junk = /karaoke|tribute|kidz bop|made famous|originally performed|in the style of|cover version|lullab|8[- ]?bit|music box|piano version|instrumental version|workout/i, askedJunk = junk.test(q);
+      let list = (data.results || []).filter(r => r.previewUrl).map(r => ({ id:'it:' + r.trackId, src:'itunes', title:r.trackName, artist:r.artistName,
+        art:(r.artworkUrl100 || '').replace('100x100', '300x300'), thumb:r.artworkUrl100 || '', url:r.previewUrl, link:r.trackViewUrl || '', dur:30, durMs:r.trackTimeMillis || 0 }))
+        .filter(r => { const k = (r.title + '|' + r.artist).toLowerCase().replace(/[\u2018\u2019]/g, "'"); if (seen.has(k)) return false; seen.add(k); return true; });   // the same recording sits on several albums
+      if (!askedJunk) list = list.filter(r => !junk.test(r.title + ' ' + r.artist)).concat(list.filter(r => junk.test(r.title + ' ' + r.artist)));   // the real song first, covers last
       if (list.length){ if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value); this.cache.set(k, list); }
       return list;
     },
@@ -1301,7 +1549,7 @@ async function spToken(body){
   const j = await r.json().catch(() => ({}));
   if (!r.ok){ const e = new Error(j.error_description || j.error || ('HTTP ' + r.status)); e.dead = j.error === 'invalid_grant' || j.error === 'invalid_client'; throw e; }
   SP.tok = { access:j.access_token, refresh:j.refresh_token || (SP.tok && SP.tok.refresh) || '', exp:Date.now() + ((j.expires_in || 3600) - 60) * 1000 };
-  store.set('sp_tok', SP.tok);
+  store.set('sp_tok', SP.tok); store.set('sp_ok', true);
 }
 (async () => {                                        // coming back from Spotify's login page
   const q = new URLSearchParams(location.search), ver = store.get('sp_ver', '');
@@ -1429,8 +1677,10 @@ const searchErr = (src, e) => /BUSY/.test(e.message || '') ? e.message
   : 'CAN’T REACH ' + (src === 'itunes' ? 'ITUNES' : src.toUpperCase()) + ' (' + (e.message || e.name) + ') — CHECK YOUR CONNECTION, OR OPEN THIS PAGE DIRECTLY IN SAFARI / CHROME';
 async function refreshSearch(){
   const src = S.src, term = $('q').value.trim(), seq = ++searchSeq;
+  listTyped = false;
   if (src === 'files'){ renderResults(fileCrate); searchMsg(fileCrate.length ? '' : SRC.files.empty); return; }
   if (src === 'spotify') return spotifyView(seq, term);
+  listTyped = term.length >= 2;
   renderResults([]); searchMsg(term.length >= 2 ? 'SEARCHING…' : 'LOADING ' + SRC[src].genre.toUpperCase() + '…');
   try{
     let list;
@@ -1447,6 +1697,7 @@ async function refreshSearch(){
 async function spotifyView(seq, term){
   $('matchBar').style.display = 'none';
   const any = term.length >= 2;                       // two letters or more: search every song, not just this playlist
+  listTyped = any;
   let local = [];
   try{
     if (!SP.tok){ if (!any){ renderSetup(); searchMsg(SP.bootErr); return; } }
@@ -1493,7 +1744,7 @@ async function spotifyView(seq, term){
 function renderSetup(){
   curList = []; rawList = null;
   const hosted = location.protocol === 'https:';
-  if (hosted && SP.id){                               // connected before on this phone: one tap, nothing to paste
+  if (hosted && SP.id && store.get('sp_ok', false)){                               // connected before on this phone: one tap, nothing to paste
     $('results').innerHTML = `<div class="setup">
       <b>Spotify needs you to log in again.</b> Your Client ID is saved on this phone, so it is one tap.
       <button class="bigbtn" id="spGo" style="margin-top:14px">Reconnect Spotify</button>
@@ -1511,13 +1762,15 @@ function renderSetup(){
     : `<p style="margin-top:10px">Spotify login only works on the hosted https page, not from a file opened on your computer.</p>`}
   </div>`;
 }
-let rawList = null;
+let rawList = null, listTyped = false, lastBrowse = [];
 function renderResults(list){
   rawList = list;
   const ref = decks[1 - searchDeck].loop ? decks[1 - searchDeck] : null;
   let rows = list.map(r => { const inf = infoOf(r); return { r, inf, m:ref && r.id !== ref.desc.id ? matchOf(inf, ref) : null }; });
-  if (ref && S.matchSort && S.guide) rows = rows.map((x, k) => [x, k]).sort((p, q) => ((q[0].m ? q[0].m.s : 1.59) - (p[0].m ? p[0].m.s : 1.59)) || (p[1] - q[1])).map(p => p[0]);
+  if (ref && S.matchSort && S.guide && !listTyped) rows = rows.map((x, k) => [x, k]).sort((p, q) => ((q[0].m ? q[0].m.s : 1.59) - (p[0].m ? p[0].m.s : 1.59)) || (p[1] - q[1])).map(p => p[0]);
   curList = rows.map(x => x.r);
+  if (!listTyped && curList.length) lastBrowse = curList.slice();
+  $('matchSort').style.visibility = listTyped ? 'hidden' : 'visible';   // you asked for a song by name: it stays on top
   const bar = $('matchBar');
   bar.style.display = ref && S.guide && list.length ? 'flex' : 'none';
   if (ref){ $('matchTxt').innerHTML = 'Fits <b>' + esc(ref.desc.title) + '</b> · ' + Math.round(clock.manual ? clock.bpm : ref.an.bpm) + ' BPM' + (keyOK(ref.an.key) ? ' · ' + keyLabel(ref.an.key) : ''); $('matchSort').classList.toggle('on', S.matchSort); }
@@ -1541,9 +1794,11 @@ $('results').addEventListener('click', e => {
   const row = e.target.closest('.res'); if (!row) return;
   if (row.dataset.pl){ spView.pl = row.dataset.pl; spView.name = row.dataset.name || ''; spView.tracks = null; setSource('spotify'); return; }
   const n = +row.dataset.n, d = decks[searchDeck];
-  d.crate = curList.slice(); d.crateIdx = n;
+  const pickd = curList[n];
+  if (listTyped){ d.crate = [pickd].concat(lastBrowse.filter(x => x.id !== pickd.id)).slice(0, 60); d.crateIdx = 0; }
+  else { d.crate = curList.slice(); d.crateIdx = n; }
   closeSearch();
-  loadTrack(searchDeck, curList[n]);
+  loadTrack(searchDeck, pickd);
 });
 $('pickFiles').addEventListener('click', () => $('fileIn').click());
 $('fileIn').addEventListener('change', e => {
@@ -1559,8 +1814,14 @@ $('fileIn').addEventListener('change', e => {
 async function fetchAudio(desc, onProgress, bg){
   if (desc.file) return desc.file.arrayBuffer();
   if (desc.src === 'spotify' && !desc.url) await spResolve(desc, bg);
-  const r = await fetch(desc.url);
-  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const get = () => fetch(desc.url, AbortSignal.timeout ? {signal:AbortSignal.timeout(60000)} : undefined);
+  let r = await get();
+  if (!r.ok && (desc.src === 'itunes' || desc.src === 'spotify') && [403, 404, 410].indexOf(r.status) >= 0){
+    const old = desc.url;                              // Apple moves clip addresses now and then
+    try{ await spResolve(desc, bg); }catch(e){}
+    if (desc.url !== old) r = await get();
+  }
+  if (!r.ok) throw new Error(r.status === 404 || r.status === 403 || r.status === 410 ? 'THAT CLIP IS NO LONGER AVAILABLE — PICK IT AGAIN FROM SEARCH' : 'HTTP ' + r.status);
   const total = +r.headers.get('content-length') || 0;
   if (!r.body || !r.body.getReader || !total) return r.arrayBuffer();
   const rd = r.body.getReader(), chunks = []; let got = 0;
@@ -1622,7 +1883,7 @@ function prerender(i, x){
 async function prerender1(i, x){
   const o = decks[1 - i]; if (!o.loop || !settled(o)) return;
   const sig = mixSig(i), key = i + ':' + x.id, c = planCache.get(key);
-  if (c && c.sig === sig) return;
+  if (c && c.sig === sig && (c.plan.stems || !stemsOf(x.id))) return;
   try{
     const T = await getTrack(x);
     if (mixSig(i) !== sig) return;
@@ -1636,7 +1897,7 @@ function preload(i){
   const d = decks[i], n = d.crate.length; if (n < 2) return;
   (d.desc && d.desc.src === 'spotify' ? [1] : [1, -1]).forEach(dir => {
     const x = d.crate[(d.crateIdx + dir + n) % n];
-    if (x && !x.file && (x.dur || 240) <= 60) getTrack(x).then(() => prerender(i, x)).catch(() => {});
+    if (x && !x.file && (x.dur || 240) <= 60) getTrack(x).then(T => stemsFor(x, T.buf)).then(() => prerender(i, x)).catch(() => {});
   });
 }
 const lite = x => { const o = {}; for (const k in x) if (k !== 'file') o[k] = x[k]; return o; };
@@ -1645,17 +1906,17 @@ function saveDecks(){
     ? { desc:lite(d.desc), idx:Math.max(0, d.crateIdx), crate:d.crate.filter(x => x.src !== 'files').slice(0, 60).map(lite) } : null));
 }
 async function autoStart(){                           // music from the first second, like the original
-  const saved = store.get('decks', null); let did = false;
+  const saved = store.get('decks', null); let did = false; const loads = [];
   if (Array.isArray(saved)) saved.forEach((sv, i) => {
     if (i > 1 || !sv || !sv.desc || !sv.desc.id) return;
     const crate = Array.isArray(sv.crate) && sv.crate.length ? sv.crate : [sv.desc];
     decks[i].crate = crate; decks[i].crateIdx = clamp(sv.idx || 0, 0, crate.length - 1);
-    loadTrack(i, crate[decks[i].crateIdx] && crate[decks[i].crateIdx].id === sv.desc.id ? crate[decks[i].crateIdx] : sv.desc); did = true;
+    loads.push(loadTrack(i, crate[decks[i].crateIdx] && crate[decks[i].crateIdx].id === sv.desc.id ? crate[decks[i].crateIdx] : sv.desc)); did = true;
   });
-  if (did) return;
+  if (did){ await Promise.all(loads); if (decks.some(d => d.loop || d.busy)) return; }
   try{
     const list = await SRC.itunes.browse('DANCE');
-    if (list.length < 2 || decks[0].loadSeq || decks[1].loadSeq) return;
+    if (list.length < 2 || decks.some(d => d.loop || d.busy)) return;
     browseCache.set('itunes:DANCE', list);
     let second = list.findIndex((x, k) => k > 0 && x.artist !== list[0].artist); if (second < 0) second = 1;
     [0, second].forEach((n, i) => { decks[i].crate = list.slice(); decks[i].crateIdx = n; loadTrack(i, list[n]); });
@@ -1669,8 +1930,11 @@ async function loadTrack(i, desc, opt){
     const {buf, an} = await getTrack(desc, busy);
     if (seq !== d.loadSeq) return;
     busy('LINING IT UP…');
+    let fail = null;
     await enqueue(async () => {
       if (seq !== d.loadSeq) return;
+      const c0 = snapClock();
+      try{
       const o = decks[1 - i], o2 = opt || {};
       let plan = null, planO = null;
       for (let attempt = 0; attempt < 3; attempt++){
@@ -1690,18 +1954,22 @@ async function loadTrack(i, desc, opt){
         plan = null;
       }
       if (!plan) throw new Error('TEMPO CHANGED — TRY AGAIN');
-      if (planO) commit(planO);
-      if (seq !== d.loadSeq) return;
-      commit(plan, true);
+      try{
+        if (planO) commit(planO);
+        if (seq !== d.loadSeq) return;
+        commit(plan, true);
+      }catch(e){ e.committed = true; throw e; }
       if (an.tempoConf < 0.07) toast('NO STEADY BEAT FOUND HERE — IT MAY NOT LOCK. TAP THE STRIP TO TRY A PART WITH DRUMS');
       saveDecks(); preload(i); preload(1 - i); scan(d.crate);
+      }catch(e){ if (!e.committed) restoreClock(c0); fail = e; }   // nothing was launched: the songs already playing keep their tempo
     });
+    if (fail) throw fail;
   }catch(err){
     if (seq !== d.loadSeq) return;
     console.error(err);
     d.busy = '';
     drawDeck(i);
-    const blocked = err && err.name === 'TypeError';
+    const blocked = err && (err.name === 'TypeError' || err.name === 'TimeoutError' || err.name === 'AbortError');
     toast(blocked ? 'COULDN’T FETCH THAT SONG — CHECK CONNECTION OR TRY ANOTHER' : (err && err.message || 'LOAD FAILED') );
   }
 }
@@ -1788,7 +2056,7 @@ function saveCross(){
   const a = decks[0], b = decks[1];
   if (!a.loop || !b.loop){ toast('LOAD TWO SONGS FIRST'); return; }
   if (a.desc.file || b.desc.file){ toast('CROSSES CAN’T STORE SONGS FROM YOUR OWN FILES YET'); return; }
-  const c = { a:lite(a.desc), b:lite(b.desc), sa:spotOf(a), sb:spotOf(b), pa:a.role, pb:b.role, anchor, bpm:clock.manual ? clock.bpm : 0, t:Date.now() };
+  const c = { a:lite(a.desc), b:lite(b.desc), sa:spotOf(a), sb:spotOf(b), pa:a.role, pb:b.role, rv:2, anchor, bpm:clock.manual ? clock.bpm : 0, t:Date.now() };
   crosses = [c].concat(crosses.filter(x => !(x.a.id === c.a.id && x.b.id === c.b.id))).slice(0, 100);
   store.set('crosses', crosses); renderCrosses(); toast('CROSS SAVED');
 }
@@ -1803,7 +2071,7 @@ function renderCrosses(){
 }
 async function loadCross(c){
   $('crosses').classList.remove('show');
-  const descs = [c.a, c.b], spots = [c.sa, c.sb], roles = [c.pa || 0, c.pb || 0], first = c.anchor === 1 ? 1 : 0;
+  const descs = [c.a, c.b], spots = [c.sa, c.sb], roles = c.rv === 2 ? [c.pa || 0, c.pb || 0] : [0, 0], first = c.anchor === 1 ? 1 : 0;
   if (c.bpm){ clock.manual = true; } else clock.manual = false;
   for (const i of [first, 1 - first]){
     const d = decks[i], k = d.crate.findIndex(x => x.id === descs[i].id);
@@ -1865,6 +2133,11 @@ async function compute(i, T, opt){
     const be = book[T.desc.id], ft = opt.startTime != null ? opt.startTime : (be && be.st != null ? be.st : null);
     if (ft != null){ let k = Math.max(-3, Math.round((ft - an.bar0) / an.beatSec)), b = Math.floor(k / 4); if (b < 0) b = 0; fixedBar = b; nudge = k - 4 * b; }
   }
+  let aligned = false;
+  if (!lone && opt.nudge == null && fixedBar == null && o.loop && mult === 1 && o.mult === 1){   // no spot chosen by hand: put this song's drum pattern on top of the playing song's
+    const ps = DSP.patShift(o.an.pat, an.pat);
+    nudge = (((o.nudge % 4) + 4 + ps.shift) % 4); aligned = ps.shift !== 0;
+  }
   const startOf = b => an.bar0 + (b * 4 + nudge) * an.beatSec;
   const fits = (b, bars) => startOf(b) >= -0.03 && startOf(b) + bars * 4 * effBeat <= an.dur - 0.03;
   let bars = opt.bars || S.bars, startBar = fixedBar;
@@ -1900,15 +2173,16 @@ async function compute(i, T, opt){
   const startT = startOf(startBar), len = bars * 4 * effBeat;
   const a = Math.max(0, Math.floor((startT - 0.35) * sr)), b = Math.min(T.buf.length, Math.ceil((startT + len + 0.35) * sr));
   const L = T.buf.getChannelData(0).slice(a, b), R = T.buf.getChannelData(T.buf.numberOfChannels > 1 ? 1 : 0).slice(a, b);
-  const role = opt.role != null ? opt.role : ((book[T.desc.id] && book[T.desc.id].rl) || 0);
+  const role = opt.role != null ? opt.role : ((book[T.desc.id] && book[T.desc.id].rl2) || 0);
   const barLen = clock.barLen;                       // read before the await: the clock may move while rendering
-  const out = await dsp('render', { id:T.desc.id, L, R, sr, sliceT0:a / sr, startT, beatSec:effBeat, bars,
-    barLen, pitchRatio:Math.pow(2, st / 12), role: role === 2 ? 2 : 0 }, [L.buffer, R.buffer], !!opt.low);
+  const stem = stemsOf(T.desc.id, T.buf), VL = stem ? stem.VL.slice(a, b) : null, VR = stem ? stem.VR.slice(a, b) : null;
+  const out = await dsp('render', { id:T.desc.id, L, R, VL, VR, sr, sliceT0:a / sr, startT, beatSec:effBeat, bars,
+    barLen, pitchRatio:Math.pow(2, st / 12) }, stem ? [L.buffer, R.buffer, VL.buffer, VR.buffer] : [L.buffer, R.buffer], !!opt.low);
   const mk = (a, b) => { const B = ctx.createBuffer(2, a.length, sr); B.getChannelData(0).set(a); B.getChannelData(1).set(b); return B; };
-  const loop = mk(out.HL, out.HR), loopP = mk(out.PL, out.PR);       // melody layer and drum layer; together they are the whole loop
+  const loop = mk(out.IL, out.IR), loopV = out.stems ? mk(out.VL, out.VR) : null;       // beat layer and vocal layer; together they are the whole loop
   let trim = clamp(0.16 / Math.max(out.rms, 1e-4), 0.4, 2.2);
   if (out.peak * trim > 1.15) trim = 1.15 / out.peak;
-  return { i, T, loop, loopP, rmsH:out.rmsH, rmsP:out.rmsP, hrole:role === 2 ? 2 : 0, bars, mult, startBar, nudge, st, sound, trim, lone, barLen, role, stretch:target / (an.bpm * mult) };
+  return { i, T, loop, loopV, stems:!!out.stems, rmsI:out.rmsI, rmsV:out.rmsV, noVox:!!out.stems && out.rmsV < 0.12 * out.rms, bars, mult, startBar, nudge, st, sound, trim, lone, barLen, role, aligned, stretch:target / (an.bpm * mult) };
 }
 async function computeFresh(i, T, opt){          // the tempo can change while a loop is rendering; never launch a stale one
   for (let k = 0; k < 3; k++){ const p = await compute(i, T, opt); if (p.barLen === clock.barLen) return p; }
@@ -1916,22 +2190,23 @@ async function computeFresh(i, T, opt){          // the tempo can change while a
 }
 function commit(p, newSong){
   const d = decks[p.i];
-  Object.assign(d, { desc:p.T.desc, buf:p.T.buf, an:p.T.an, loop:p.loop, loopP:p.loopP, rmsH:p.rmsH, rmsP:p.rmsP, hrole:p.hrole, bars:p.bars, mult:p.mult,
-    startBar:p.startBar, nudge:p.nudge, st:p.st, sound:p.sound, stretch:p.stretch, role:p.role, trim:p.trim, busy:'' });
+  Object.assign(d, { desc:p.T.desc, buf:p.T.buf, an:p.T.an, loop:p.loop, loopV:p.loopV, stems:p.stems, noVox:p.noVox, rmsI:p.rmsI, rmsV:p.rmsV, bars:p.bars, mult:p.mult,
+    startBar:p.startBar, nudge:p.nudge, st:p.st, sound:p.sound, stretch:p.stretch, role:p.role, trim:p.trim, aligned:p.aligned, busy:'' });
   anchor = p.lone ? p.i : 1 - p.i;
-  if (newSong && !p.lone) melodyOwner = anchor;        // a new song comes in underneath the one already playing
-  launch(p.i, blendH()[p.i]);
+  if (newSong && !p.lone) beatOwner = anchor;          // a new song arrives as a voice over the beat that is already playing
+  launch(p.i);
+  if (!p.stems) upgradeStems(p.i);                     // sound first; the vocal and beat layers follow as soon as they are cut
   applyMix(); drawDeck(p.i); drawStrip(p.i); updateStatus();
   if (rawList && $('search').classList.contains('show')){ const box = $('results'), top = box.scrollTop; renderResults(rawList); box.scrollTop = top; }   // ratings follow what is playing
 }
-function launch(i, bh){
+function launch(i){
   const d = decks[i], now = ctx.currentTime, bd = barDur(), bars = d.bars;
   let when, offset = 0;
   if (!clock.valid){ when = now + 0.1; clock.t0 = when; clock.valid = true; }
   else { const beat = bd / 4, n = Math.max(0, Math.ceil((now + 0.06 - clock.t0) / beat - 1e-6)); when = clock.t0 + n * beat; offset = (n % (bars * 4)) * beat; }   // next beat, same place in the phrase
   d.startWhen = when; d.startOffset = offset; d.roll = null; $('deck' + i).classList.remove('rolling');
-  const gains = partGains(d, bh), old = d.srcs;
-  d.srcs = [['H', d.loop], ['P', d.loopP]].map(([kind, buf]) => {
+  const gains = layerGains(d, mixPlan((xf + 1) / 2)), old = d.srcs;
+  d.srcs = [['I', d.loop], ['V', d.loopV]].filter(x => x[1]).map(([kind, buf]) => {
     const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true;
     const g = ctx.createGain(); g.gain.value = gains[kind];
     s.connect(g); g.connect(d.hp); s.start(when, offset);
@@ -1945,8 +2220,9 @@ function launch(i, bh){
     x.s.onended = () => { try{ x.s.disconnect(); x.g.disconnect(); }catch(e){} };
   });
 }
-function rerenderAll(){
+function rerenderAll(c0){
   return enqueue(async () => {
+    try{
     const order = [anchor, 1 - anchor].filter(i => decks[i].loop), plans = [];
     for (const i of order){
       const d = decks[i];
@@ -1957,35 +2233,31 @@ function rerenderAll(){
     plans.forEach(p => commit(p));
     anchor = a0;
     syncSettings();
+    }catch(e){ if (c0 && c0.barLen !== clock.barLen){ Object.assign(clock, c0); fxDelay.delayTime.setValueAtTime(Math.min(1.4, 60 / c0.bpm * 0.75), ctx.currentTime); updateStatus(); syncSettings(); } throw e; }   // a failed tempo change leaves the old tempo in charge
   });
 }
 function moveSection(i, startBar){
   const d = decks[i]; if (!d.loop) return;
   d.busy = 'MOVING…'; drawDeck(i);
-  enqueue(async () => {
+  deckJob(i, async () => {
     const a0 = anchor;
     commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar, nudge:d.nudge, role:d.role, asAnchor:i === a0, fixedTempo:true }));
     anchor = a0; keepSpot(i);
   });
 }
-const ROLES = ['FULL MIX', 'NO DRUMS', 'VOCALS', 'DRUMS'];
-function cycleRole(i){
+const ROLES = ['FULL MIX', 'BEAT', 'VOCALS'];
+function cycleRole(i){                                 // pick a part by hand: whole song, just its beat, or just its vocals
   const d = decks[i]; if (!d.loop) return;
-  const role = (d.role + 1) % 4;
-  bookSet(d.desc.id, {rl:role});
-  if (role !== 2 && d.hrole !== 2){ d.role = role; applyMix(); drawDeck(i); return; }     // layers are already there: instant
-  d.busy = 'CUTTING…'; drawDeck(i);                    // the vocal cut is a different melody layer: re-render
-  enqueue(async () => {
-    const a0 = anchor;
-    commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar:d.startBar, nudge:d.nudge, role, asAnchor:i === a0, fixedTempo:true }));
-    anchor = a0;
-  });
+  if (!d.stems){ toast(!S.stems ? 'TURN ON REAL STEMS IN SETTINGS FIRST' : STEM.state === 'failed' ? 'STEMS UNAVAILABLE: ' + STEM.err : d.buf.duration > STEM_MAX ? 'STEMS WORK ON 30-SECOND CLIPS, NOT FULL-LENGTH SONGS YET' : 'STILL SPLITTING THIS SONG — A FEW SECONDS'); return; }
+  d.role = (d.role + 1) % 3;
+  bookSet(d.desc.id, {rl2:d.role});
+  applyMix(); drawDeck(i);
 }
 function drawRole(i){
   const d = decks[i], rb = el(i, '.role'); if (!rb) return;
   const auto = d.auto && d.role === 0;
-  rb.firstChild.textContent = auto ? 'DRUMS · AUTO' : ROLES[d.loop ? d.role : 0];
-  rb.classList.toggle('on', !auto && d.loop && d.role > 0); rb.classList.toggle('auto', !!auto);
+  rb.firstChild.textContent = auto ? d.auto + ' · AUTO' : ROLES[d.loop && d.stems ? d.role : 0];
+  rb.classList.toggle('on', !auto && d.loop && d.stems && d.role > 0); rb.classList.toggle('auto', !!auto);
 }
 document.querySelectorAll('.role').forEach(b => b.addEventListener('click', () => cycleRole(+b.closest('.deck').dataset.i)));
 function nudgeDeck(i, n){
@@ -1993,7 +2265,7 @@ function nudgeDeck(i, n){
   let nudge = d.nudge + n, startBar = d.startBar;
   if (nudge >= 4){ nudge -= 4; startBar++; } else if (nudge <= -4){ nudge += 4; startBar--; }
   d.busy = 'SHIFTING…'; drawDeck(i);
-  enqueue(async () => {
+  deckJob(i, async () => {
     const a0 = anchor;
     commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar:Math.max(0, startBar), nudge, role:d.role, asAnchor:i === a0, fixedTempo:true }));
     anchor = a0; keepSpot(i);
@@ -2075,7 +2347,9 @@ function syncSettings(){
   seg('segBars', S.bars, v => { S.bars = +v; store.set('bars', S.bars); syncSettings(); if (ctx) rerenderAll(); });
   seg('segKey', S.keyMatch ? 1 : 0, v => { S.keyMatch = v === '1'; store.set('keyMatch', S.keyMatch); syncSettings(); if (ctx) rerenderAll(); });
   seg('segGuide', S.guide ? 1 : 0, v => { S.guide = v === '1'; store.set('guide', S.guide); syncSettings(); if (!S.guide) scanQ.length = 0; });
-  seg('segClean', S.clean, v => { S.clean = v; store.set('clean', v); syncSettings(); applyMix(); });
+  seg('segBlend', S.blend, v => { S.blend = v; store.set('blend', v); syncSettings(); applyMix(); });
+  seg('segStems', S.stems ? 1 : 0, v => { S.stems = v === '1'; store.set('stems', S.stems); syncSettings(); if (!ctx) return; if (S.stems){ if (STEM.state === 'failed'){ STEM.state = 'idle'; STEM.ready = null; } decks.forEach(d => upgradeStems(d.i)); } else rerenderAll(); });
+  $('stemNote').textContent = stemStatus();
   seg('segBass', S.bassSwap ? 1 : 0, v => { S.bassSwap = v === '1'; store.set('bassSwap', S.bassSwap); syncSettings(); applyMix(); });
   seg('segRange', S.range, v => { S.range = +v; store.set('range', S.range); syncSettings(); });
   seg('segSwap', S.swap ? 1 : 0, v => { S.swap = v === '1'; store.set('swap', S.swap); syncSettings(); });
@@ -2087,7 +2361,8 @@ function syncSettings(){
 }
 function setTempo(bpm, manual){
   if (!ctx || !(decks[0].loop || decks[1].loop)) return;
-  clock.manual = manual; setClock(clamp(bpm, 60, 200)); updateStatus(); syncSettings(); rerenderAll();
+  const c0 = snapClock();
+  clock.manual = manual; setClock(clamp(bpm, 60, 200)); updateStatus(); syncSettings(); rerenderAll(c0);
 }
 $('bpmDown').addEventListener('click', () => clock.bpm && setTempo(Math.round(clock.bpm) - 1, true));
 $('bpmUp').addEventListener('click', () => clock.bpm && setTempo(Math.round(clock.bpm) + 1, true));
@@ -2153,7 +2428,7 @@ window.addEventListener('keydown', e => {
 window.addEventListener('resize', () => { drawStrip(0); drawStrip(1); });
 window.__xf_list = () => curList; window.__xf_sp = { SP, spGet, spView };
 try{ if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}   // ask the phone not to clear saved logins and songs
-window.__xf = { rollStart, rollEnd, cycleRole, blendClean, keysAgree, get owner(){ return melodyOwner; }, decks, clock, S, get ctx(){ return ctx; }, get out(){ return limiter; }, get anchor(){ return anchor; }, get xf(){ return xf; },
+window.__xf = { rollStart, rollEnd, cycleRole, mixPlan, STEM, stemsFor, DSP, get owner(){ return beatOwner; }, decks, clock, S, get ctx(){ return ctx; }, get out(){ return limiter; }, get anchor(){ return anchor; }, get xf(){ return xf; },
   setMix(x, v){ xf = clamp(x, -1, 1); tiltV = clamp(v || 0, -1, 1); applyMix(); } };   // for debugging
 </script>
 </body>
