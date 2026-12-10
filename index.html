@@ -15,7 +15,7 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
 html,body{height:100%;overflow:hidden;background:var(--ink);color:#fff;
   font-family:'Barlow Condensed','Arial Narrow',sans-serif;
-  user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none;}
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none;overscroll-behavior:none;}
 button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
 
 /* ---------- stage ---------- */
@@ -44,6 +44,9 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
 .deck.empty .title{opacity:.6;}
 .meta{font-size:clamp(10px,2vw,13px);letter-spacing:1.5px;text-transform:uppercase;font-weight:600;opacity:.85;min-height:1.2em;}
 .meta a{color:inherit;text-decoration:none;border-bottom:1px solid currentColor;margin-left:6px;}
+.role{display:none;margin-top:6px;font-family:'Oswald',sans-serif;font-weight:500;font-size:12px;letter-spacing:2px;padding:5px 14px;border:2px solid currentColor;opacity:.85;}
+.deck.loaded .role{display:block;} .role.on{background:currentColor;} #deck0 .role.on span{color:var(--red);} #deck1 .role.on span{color:var(--blue);}
+.deck.rolling .slab{filter:brightness(1.35);} .deck.rolling .art{animation:blink .18s infinite;}
 .stripwrap{position:absolute;left:3%;right:3%;bottom:calc(8px + env(safe-area-inset-bottom));height:38px;
   display:flex;align-items:stretch;gap:2px;visibility:hidden;}
 .deck.loaded .stripwrap{visibility:visible;}
@@ -73,11 +76,11 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
 #recTime{position:fixed;top:calc(54px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));
   z-index:30;font-family:'Oswald',sans-serif;font-size:14px;color:#d22;display:none;letter-spacing:1px;}
 #status{position:fixed;top:calc(14px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:25;
-  display:flex;align-items:center;gap:10px;font-size:13px;letter-spacing:2.5px;text-transform:uppercase;color:#888;
-  pointer-events:none;white-space:nowrap;background:rgba(0,0,0,.55);padding:6px 12px;border-radius:20px;}
+  display:flex;align-items:center;gap:8px;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;color:#888;
+  pointer-events:none;white-space:nowrap;background:rgba(0,0,0,.55);padding:6px 9px;border-radius:20px;}
 #status b{color:#ddd;font-weight:600;}
-#dots{display:flex;gap:5px;}
-#dots i{width:7px;height:7px;border-radius:50%;background:#333;}
+#dots{display:flex;gap:4px;}
+#dots i{width:6px;height:6px;border-radius:50%;background:#333;}
 #dots i.on{background:#fff;}
 #dots i:first-child.on{background:var(--red);box-shadow:0 0 8px var(--red);}
 
@@ -186,7 +189,9 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
   <div class="wordmark">Crossfader</div>
   <div class="tagline">is back on !</div>
   <button class="bigbtn" id="btnBoot">Power On</button>
-  <div class="hint">Tilt left / right to crossfade &middot; tilt away for low-pass &middot; tilt toward you for high-pass &middot; shake to drop a one-shot &middot; swipe a deck up or down to change song &middot; no tilt sensor? drag anywhere</div>
+  <button class="bigbtn" id="btnUpdate" style="display:none;background:#5fd38d;font-size:15px;padding:12px 22px">New version &mdash; tap to update</button>
+  <div class="hint">Tilt left / right to crossfade &middot; tilt away for low-pass &middot; tilt toward you for high-pass &middot; shake to drop a one-shot &middot; swipe a deck up or down to change song &middot; hold a deck to stutter it &middot; no tilt sensor? drag anywhere</div>
+  <div class="hint" id="ver" style="color:#444"></div>
 </div>
 
 <div class="overlay sheet" id="search">
@@ -235,10 +240,12 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
       <div class="seg" id="segSwap"><button data-v="0">OFF</button><button data-v="1">ON</button></div></div>
     <div class="row"><div class="lab">Flip filter<small>Swap which way is low-pass and high-pass.</small></div>
       <div class="seg" id="segFlip"><button data-v="0">OFF</button><button data-v="1">ON</button></div></div>
+    <div class="row"><div class="lab">Tilt away / toward<small>Filters is the 2014 app. Classic is the 2013 app: away stutters the loop, toward adds echo.</small></div>
+      <div class="seg" id="segFx"><button data-v="filter">FILTERS</button><button data-v="classic">CLASSIC</button></div></div>
     <div class="row"><div class="lab">Recenter tilt<small>Hold the phone how you like to hold it, then tap.</small></div>
       <div class="seg"><button id="btnCenter">RECENTER</button></div></div>
     <div class="row"><div class="lab" style="font-family:'Barlow Condensed',sans-serif;font-size:12px;color:#666;letter-spacing:1.5px;line-height:1.6">
-      Under each deck: tap the strip to jump to another part of the song &middot; &lsaquo; &rsaquo; shift the loop by one beat if the bar starts in the wrong place &middot; &#9650; &#9660; step through your last search &middot; a spot you pick is remembered for that song &middot; &#9829; saves the pair that is playing.</div></div>
+      Under each deck: tap the strip to jump to another part of the song &middot; &lsaquo; &rsaquo; shift the loop by one beat if the bar starts in the wrong place &middot; &#9650; &#9660; step through your last search &middot; a spot you pick is remembered for that song &middot; &#9829; saves the pair that is playing &middot; hold a finger on a deck to stutter it &middot; the button under each song switches between the full mix, a vocal part and a beat part.</div></div>
   </div>
 </div>
 
@@ -427,6 +434,53 @@ function keyFromChroma(ch){
   return {pc:bpc, minor:bmin, conf:Math.max(0,best-second), r:best};
 }
 
+/* Key v2. Magnitudes are collected in third-of-a-semitone bins from C1 so that only energy close to a
+   note centre counts, the tuning is found from which third is strongest, and the profiles weight the
+   tonic triad. Tuned against catalogue keys on 60 real tracks. */
+const KEY_MAJ=[1,0,0.2,0,0.8,0.2,0,0.9,0,0.2,0,0.2], KEY_MIN=[1,0,0.2,0.8,0,0.2,0,0.9,0.2,0,0.3,0], KEY_MINOR_BIAS=0.1, KEY_NB=252;
+function keySpectrum(x, sr, s0, s1){
+  const N=8192, hop=4096, t=fftInit(N), win=hann(N), acc=new Float64Array(KEY_NB);
+  const nF=(s1-s0)>=N ? Math.floor((s1-s0-N)/hop)+1 : 0;
+  const binOf=new Int16Array(N/2).fill(-1);
+  for (let k=1;k<N/2;k++){
+    const f=k*sr/N; if (f<60||f>4200) continue;
+    const b=Math.round(36*Math.log2(f/32.7032)); if (b>=0&&b<KEY_NB) binOf[k]=b;
+  }
+  const re=new Float32Array(N), im=new Float32Array(N);
+  for (let f=0;f<nF;f++){
+    const o=s0+f*hop;
+    for (let i=0;i<N;i++){ re[i]=x[o+i]*win[i]; im[i]=0; }
+    fft(t,re,im);
+    for (let k=1;k<N/2;k++){ const q=binOf[k]; if (q>=0) acc[q]+=Math.sqrt(re[k]*re[k]+im[k]*im[k]); }
+  }
+  return acc;
+}
+function keyFromAcc(acc){
+  const b0=Math.round(36*Math.log2(100/32.7032)), b1=Math.round(36*Math.log2(2000/32.7032));
+  const e=[0,0,0];
+  for (let b=Math.max(1,b0);b<Math.min(KEY_NB-1,b1);b++) e[b%3]+=acc[b];
+  const mx=e.indexOf(Math.max(e[0],e[1],e[2])), shift= mx===0?0 : mx===1?1 : -1;
+  const ch=new Float64Array(12);
+  for (let s3=Math.ceil(b0/3)*3; s3<b1; s3+=3){
+    const c=s3+shift; if (c<1||c>=KEY_NB-1) continue;
+    ch[(s3/3)%12]+=acc[c]+0.3*(acc[c-1]+acc[c+1]);
+  }
+  let m=0; for (let i=0;i<12;i++) m+=ch[i]; m/=12;
+  let best=-9, second=-9, bpc=0, bmin=false;
+  for (let minor=0;minor<2;minor++){
+    const prof=minor?KEY_MIN:KEY_MAJ; let pm=0; for (let i=0;i<12;i++) pm+=prof[i]; pm/=12;
+    for (let pc=0;pc<12;pc++){
+      let num=0, da=0, db=0;
+      for (let i=0;i<12;i++){ const a=ch[(pc+i)%12]-m, b=prof[i]-pm; num+=a*b; da+=a*a; db+=b*b; }
+      const r=num/(Math.sqrt(da*db)||1)+(minor?KEY_MINOR_BIAS:0);
+      if (r>best){ second=best; best=r; bpc=pc; bmin=!!minor; } else if (r>second) second=r;
+    }
+  }
+  const gap=best-second;
+  // a clear winner by a clear margin is trusted; a near-tie is reported but marked unsure (r capped below the app's threshold)
+  return {pc:bpc, minor:bmin, conf:Math.max(0,gap), r: gap<0.04 ? Math.min(best,0.5) : best};
+}
+
 /* ---------- full analysis ---------- */
 function analyze(a){
   const x=a.x, sr=a.sr, dur=x.length/sr;
@@ -507,9 +561,7 @@ function analyze(a){
     if (s>pBest){ pBest=s; phrase=p; }
   }
   // key
-  const ch=new Float32Array(12);
-  for (let f=0;f<cf.nF;f++) for (let i=0;i<12;i++) ch[i]+=cf.C[f*12+i];
-  let key=keyFromChroma(ch);
+  let key=keyFromAcc(keySpectrum(x,sr,c0,c0+span));
   if (a.hintKey && typeof a.hintKey.pc==='number') key={pc:a.hintKey.pc, minor:!!a.hintKey.minor, conf:1, r:1, meta:true};
   const barEnergy=new Float32Array(nBars);
   for (let j=0;j<nBars;j++) barEnergy[j]=Math.sqrt(barE[j]);
@@ -626,6 +678,40 @@ function directLoop(inp, start, srcLen, outLen, V){
   return out;
 }
 
+/* ---------- parts ----------
+   No stems here, just the classic tricks: lead vocals sit in the centre and in the mid band, drums and
+   bass own the lows and the top. role 1 = vocal-ish part, role 2 = beat-ish part. Filters run round the
+   loop so the seam stays clean. */
+function bq(type, f, sr){
+  const w=2*Math.PI*f/sr, c=Math.cos(w), al=Math.sin(w)/(2*0.7071), a0=1+al;
+  const b = type==='lp' ? [(1-c)/2,1-c,(1-c)/2] : [(1+c)/2,-(1+c),(1+c)/2];
+  return {b0:b[0]/a0, b1:b[1]/a0, b2:b[2]/a0, a1:-2*c/a0, a2:(1-al)/a0};
+}
+function runCirc(x, k, times){
+  let cur=x;
+  for (let t=0;t<(times||1);t++){
+    const n=cur.length, out=new Float32Array(n), warm=Math.min(n,8192);
+    let x1=0,x2=0,y1=0,y2=0;
+    for (let i=n-warm;i<n;i++){ const v=cur[i], y=k.b0*v+k.b1*x1+k.b2*x2-k.a1*y1-k.a2*y2; x2=x1; x1=v; y2=y1; y1=y; }
+    for (let i=0;i<n;i++){ const v=cur[i], y=k.b0*v+k.b1*x1+k.b2*x2-k.a1*y1-k.a2*y2; x2=x1; x1=v; y2=y1; y1=y; out[i]=y; }
+    cur=out;
+  }
+  return cur;
+}
+function applyRole(L, R, sr, role){
+  const n=L.length, M=new Float32Array(n), S=new Float32Array(n);
+  for (let i=0;i<n;i++){ M[i]=0.5*(L[i]+R[i]); S[i]=0.5*(L[i]-R[i]); }
+  if (role===1){
+    const v=runCirc(runCirc(M,bq('hp',200,sr),2),bq('lp',6500,sr),1);
+    return [v, new Float32Array(v)];
+  }
+  const low=runCirc(M,bq('lp',170,sr),2), high=runCirc(M,bq('hp',5500,sr),2);
+  const mid=runCirc(runCirc(S,bq('hp',170,sr),2),bq('lp',5500,sr),2);
+  const oL=new Float32Array(n), oR=new Float32Array(n);
+  for (let i=0;i<n;i++){ const c=low[i]+0.9*high[i]; oL[i]=c+1.3*mid[i]; oR[i]=c-1.3*mid[i]; }
+  return [oL,oR];
+}
+
 /* ---------- render a conformed loop ----------
    arg: {id, L, R, sr, sliceT0, startT, beatSec, bars, barLen, pitchRatio, refine}
    L/R hold the source audio from time sliceT0 (seconds into the track).            */
@@ -659,12 +745,13 @@ function render(p){
     if (Lint===Lout){ L=o[0]; R=o[1]; } else { L=resampleCirc(o[0],Lout); R=resampleCirc(o[1],Lout); }
     mode='stretch';
   }
+  if (p.role===1||p.role===2){ const o=applyRole(L,R,sr,p.role); L=o[0]; R=o[1]; }
   let s=0, pk=0;
   for (let i=0;i<Lout;i+=2){ const v=0.5*(L[i]+R[i]); s+=v*v; const a=Math.max(Math.abs(L[i]),Math.abs(R[i])); if (a>pk) pk=a; }
   return {L, R, startT, beatSec, rms:Math.sqrt(s/Math.max(1,Lout/2)), peak:pk, mode};
 }
 
-return {analyze, render, _int:{onsetEnv, estimateTempo, stretchLoop, keyFromChroma, resampleCirc, LEAD}};
+return {analyze, render, _int:{onsetEnv, estimateTempo, stretchLoop, keyFromChroma, keyFromAcc, keySpectrum, applyRole, resampleCirc, LEAD}};
 }
 
 
@@ -684,7 +771,23 @@ const store = {
   set(k, v){ try{ localStorage.setItem('xf_' + k, JSON.stringify(v)); }catch(e){} }
 };
 const S = { bars:store.get('bars',8), keyMatch:store.get('keyMatch',true), range:store.get('range',35),
-            swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), guide:store.get('guide',true), matchSort:store.get('matchSort',true), src:store.get('src','itunes') };
+            swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), guide:store.get('guide',true), matchSort:store.get('matchSort',true), fx:store.get('fx','filter'), src:store.get('src','itunes') };
+
+/* ---------- version: phones cache this page hard, so say which build is running and offer the newer one ---------- */
+const BUILD = '1209-0555';
+$('ver').textContent = 'VERSION 5 · BUILD ' + BUILD;
+let lastUpdateCheck = 0;
+async function checkUpdate(){
+  if (location.protocol !== 'https:' || Date.now() - lastUpdateCheck < 120000) return;
+  lastUpdateCheck = Date.now();
+  try{
+    const t = await (await fetch(location.pathname, {cache:'reload'})).text(), m = /const BUILD = '([^']+)'/.exec(t);
+    if (m && m[1] !== BUILD && m[1].indexOf('__') < 0){ $('btnUpdate').style.display = 'block'; if (ctx) toast('NEW VERSION READY — CLOSE AND REOPEN THE APP TO GET IT'); }
+  }catch(e){}
+}
+$('btnUpdate').addEventListener('click', () => location.reload());
+checkUpdate();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
 
 /* ---------- DSP worker (falls back to the main thread) ---------- */
 const DSP = DSPModule();
@@ -711,7 +814,7 @@ let paused = false, anchor = 0;
 const clock = { bpm:0, barLen:0, t0:0, valid:false, manual:false };
 const barDur = () => clock.barLen / ctx.sampleRate;
 const decks = [0,1].map(i => ({ i, desc:null, buf:null, an:null, loop:null, bars:0, mult:1, startBar:0, nudge:0, st:0,
-  sound:null, src:null, srcGain:null, hp:null, lp:null, shelf:null, gain:null, crate:[], crateIdx:-1, loadSeq:0, busy:'', level:.7 }));
+  sound:null, src:null, srcGain:null, hp:null, lp:null, shelf:null, gain:null, crate:[], crateIdx:-1, loadSeq:0, busy:'', level:.7, role:0, roll:null, trim:1, startWhen:0, startOffset:0 }));
 const anCache = new Map();
 let chain = Promise.resolve();
 const enqueue = fn => (chain = chain.then(fn).catch(err => { console.error(err); toast(String(err && err.message || err)); }));
@@ -726,6 +829,7 @@ $('stage').innerHTML = [0,1].map(i => `
       <div class="artist">DECK ${i ? 'TWO' : 'ONE'}</div>
       <div class="title">TAP TO LOAD A SONG</div>
       <div class="meta"></div>
+      <button class="role" aria-label="Which part of the song plays"><span>FULL MIX</span></button>
       <button class="nav" data-dir="1" aria-label="Next song">&#9660;</button>
     </div>
     <div class="stripwrap">
@@ -793,6 +897,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- mix ---------- */
+let tiltRoll = 0;
 let xf = 0;      // -1 = all deck one (left) ... +1 = all deck two (right)
 let tiltV = 0;   // -1 = toward you (high-pass) ... +1 = away (low-pass)
 function applyMix(){
@@ -801,13 +906,20 @@ function applyMix(){
   const gA = Math.cos(p * Math.PI / 2), gB = Math.sin(p * Math.PI / 2);      // equal power
   decks[0].gain.gain.setTargetAtTime(gA < .02 ? 0 : gA, t, .03);
   decks[1].gain.gain.setTargetAtTime(gB < .02 ? 0 : gB, t, .03);
-  let lpF = 20000, hpF = 10;
-  if (tiltV > .1) lpF = 20000 * Math.pow(140 / 20000, Math.min(1, (tiltV - .1) / .9));
-  if (tiltV < -.1) hpF = 10 * Math.pow(5000 / 10, Math.min(1, (-tiltV - .1) / .9));
+  let lpF = 20000, hpF = 10, wantRoll = 0, echo = 0;
+  if (S.fx === 'classic'){               // 2013 controls: away = loop stutter that tightens as you tilt, toward = echo
+    if (tiltV > .22) wantRoll = tiltV > .78 ? 0.25 : tiltV > .5 ? 0.5 : 1;
+    if (tiltV < -.2) echo = Math.min(1, (-tiltV - .2) / .7);
+  } else {
+    if (tiltV > .1) lpF = 20000 * Math.pow(140 / 20000, Math.min(1, (tiltV - .1) / .9));
+    if (tiltV < -.1) hpF = 10 * Math.pow(5000 / 10, Math.min(1, (-tiltV - .1) / .9));
+  }
+  if (wantRoll !== tiltRoll || (wantRoll && decks.some(d => d.loop && !d.roll && !d.held))){ tiltRoll = wantRoll; decks.forEach(d => { if (d.held) return; wantRoll ? rollStart(d.i, wantRoll) : rollEnd(d.i); }); }
+  fxSend.gain.setTargetAtTime(echo, t, .05);
   decks.forEach(d => { d.lp.frequency.setTargetAtTime(lpF, t, .04); d.hp.frequency.setTargetAtTime(hpF, t, .04); });
   // bass swap: the low end crosses over around the middle, so only one kick and bassline is ever in charge
   let la = 0, lb = 0;
-  if (S.bassSwap && decks[0].loop && decks[1].loop){
+  if (S.bassSwap && decks[0].loop && decks[1].loop && decks[0].role !== 1 && decks[1].role !== 1){   // a vocal part has no bass to swap
     const th = clamp((p - 0.3) / 0.4, 0, 1) * Math.PI / 2;
     la = Math.max(-30, 20 * Math.log10(Math.max(1e-3, Math.cos(th))));
     lb = Math.max(-30, 20 * Math.log10(Math.max(1e-3, Math.sin(th))));
@@ -819,6 +931,8 @@ function applyMix(){
 }
 
 /* ---------- tilt + shake ---------- */
+let lastSide = 0;
+const ease = (cur, target) => cur + (target - cur) * clamp(0.18 + Math.abs(target - cur) * 1.6, 0.18, 0.75);   // steady hand = smooth, quick flick = immediate
 let sensors = false, roll0 = 0, pitch0 = null, calN = 0, calSum = 0, calRoll = 0, recal = false, lastRoll = 0, lastPitch = 0;
 function screenAngle(){
   const a = (screen.orientation && typeof screen.orientation.angle === 'number') ? screen.orientation.angle : (window.orientation || 0);
@@ -827,12 +941,16 @@ function screenAngle(){
 function onTilt(e){
   if (e.gamma == null || e.beta == null) return;
   sensors = true;
-  const ang = screenAngle();
+  const ang = screenAngle(), cb = Math.cos(e.beta * Math.PI / 180);
+  // The side-to-side angle flips sign once the phone tips past vertical (lying down, phone overhead) and is
+  // meaningless right at vertical, so correct the sign and hold the last good reading through the dead spot.
+  let side = cb < 0 ? -e.gamma : e.gamma;
+  if (Math.abs(cb) < 0.14) side = lastSide; else lastSide = side;
   let roll, pitch;                       // roll: + = right edge of the screen down. pitch: smaller = top of the screen tipped away
   if (ang === 90){ roll = e.beta; pitch = -e.gamma; }
   else if (ang === 270){ roll = -e.beta; pitch = e.gamma; }
-  else if (ang === 180){ roll = -e.gamma; pitch = -e.beta; }
-  else { roll = e.gamma; pitch = e.beta; }
+  else if (ang === 180){ roll = -side; pitch = -e.beta; }
+  else { roll = side; pitch = e.beta; }
   lastRoll = roll; lastPitch = pitch;
   if (pitch0 === null || recal){
     if (recal && calN === 0){ calSum = 0; calRoll = 0; }
@@ -843,7 +961,7 @@ function onTilt(e){
   let tx = clamp((roll - roll0) / S.range, -1, 1) * (S.swap ? -1 : 1);
   tx = Math.abs(tx) < 0.07 ? 0 : (tx - Math.sign(tx) * 0.07) / 0.93;      // small detent: holding level means an even blend
   const tv = clamp(-(pitch - pitch0) / 38, -1, 1) * (S.flip ? -1 : 1);
-  xf += (tx - xf) * 0.4; tiltV += (tv - tiltV) * 0.4;
+  xf = ease(xf, tx); tiltV = ease(tiltV, tv);
   applyMix();
 }
 let lastMag = null, lastShake = 0;
@@ -858,6 +976,27 @@ function echoThrow(){
   const t = ctx.currentTime, beat = clock.bpm ? 60 / clock.bpm : 0.47, g = fxSend.gain;
   g.cancelScheduledValues(t); g.setValueAtTime(1, t); g.setTargetAtTime(0, t + beat * 0.9, 0.03);
   $('flash').style.opacity = .45; setTimeout(() => $('flash').style.opacity = 0, 120);
+}
+
+/* loop roll: the deck repeats the last half beat (or less) until released, then drops back in where the song would have been */
+function rollStart(i, beats){
+  const d = decks[i]; if (!d.src || !d.loop || !clock.valid) return;
+  const beat = barDur() / 4, len = beat * beats, dur = d.loop.duration, now = ctx.currentTime;
+  if (!d.roll){
+    if (now < d.startWhen) return;
+    const pos = (((d.startOffset + (now - d.startWhen)) % dur) + dur) % dur;
+    let start = Math.floor(pos / (beat / 2) + 1e-6) * (beat / 2);
+    if (start + beat > dur) start = Math.max(0, dur - beat);
+    d.roll = { start };
+    try{ d.src.loopStart = start; }catch(e){}
+    $('deck' + i).classList.add('rolling');
+  }
+  try{ d.src.loopEnd = Math.min(dur, d.roll.start + len); }catch(e){}
+}
+function rollEnd(i){
+  const d = decks[i]; if (!d.roll) return;
+  d.roll = null; $('deck' + i).classList.remove('rolling');
+  if (d.loop) launch(i, d.loop, d.bars, d.trim);
 }
 
 /* shake = a one-shot dropped on top of the mix, like the original's samples (all synthesized here) */
@@ -894,12 +1033,21 @@ function oneShot(){
 let drag = null;
 window.addEventListener('pointerdown', e => {
   if (!ctx || e.target.closest('.overlay,.topbtn,button,a,canvas')) return;
-  drag = { x:e.clientX, y:e.clientY, xf, tiltV, t:Date.now(), moved:false, deck:e.target.closest('.deck') };
+  drag = { x:e.clientX, y:e.clientY, xf, tiltV, t:Date.now(), moved:false, deck:e.target.closest('.deck'), rolling:-1 };
+  const dk = drag.deck, mine = drag;
+  if (dk) drag.hold = setTimeout(() => {           // finger held still on a deck = stutter that deck
+    if (drag !== mine || mine.moved) return;
+    const i = +dk.dataset.i; if (!decks[i].loop) return;
+    mine.rolling = i; mine.len = 0.5; decks[i].held = true;
+    const go = () => { if (drag !== mine) return; rollStart(i, mine.len); if (!decks[i].roll) setTimeout(go, 80); };   // the deck may be mid-swap; keep trying while held
+    go();
+  }, 280);
 });
 window.addEventListener('pointermove', e => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (Math.abs(dx) + Math.abs(dy) > 10) drag.moved = true;
+  if (Math.abs(dx) + Math.abs(dy) > 10 && drag.rolling < 0) drag.moved = true;
+  if (drag.rolling >= 0){ drag.len = dy > 70 ? 0.125 : dy > 30 ? 0.25 : 0.5; rollStart(drag.rolling, drag.len); return; }     // slide down while holding = tighter stutter
   if (!drag.moved || sensors) return;
   xf = clamp(drag.xf + dx / (innerWidth * .35), -1, 1);
   tiltV = clamp(drag.tiltV - dy / (innerHeight * .4), -1, 1);
@@ -908,14 +1056,16 @@ window.addEventListener('pointermove', e => {
 window.addEventListener('pointerup', e => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y, dk = drag.deck;
-  if (dk){
+  clearTimeout(drag.hold);
+  if (drag.rolling >= 0){ const r = drag.rolling; decks[r].held = false; if (tiltRoll) rollStart(r, tiltRoll); else rollEnd(r); }
+  else if (dk){
     const i = +dk.dataset.i;
     if (!drag.moved && Date.now() - drag.t < 450) openSearch(i);
     else if (sensors && Math.abs(dy) > 60 && Math.abs(dy) > 1.5 * Math.abs(dx)) stepCrate(i, dy < 0 ? 1 : -1);
   }
   drag = null;
 });
-window.addEventListener('pointercancel', () => { drag = null; });
+window.addEventListener('pointercancel', () => { if (drag){ clearTimeout(drag.hold); if (drag.rolling >= 0){ decks[drag.rolling].held = false; rollEnd(drag.rolling); } } drag = null; });
 document.querySelectorAll('.nav').forEach(b => b.addEventListener('click', () => {
   if (!ctx) return; stepCrate(+b.closest('.deck').dataset.i, +b.dataset.dir); }));
 document.querySelectorAll('.nudge').forEach(b => b.addEventListener('click', () => nudgeDeck(+b.closest('.deck').dataset.i, +b.dataset.n)));
@@ -1354,12 +1504,12 @@ function bookSet(id, patch){
   }, 700);
 }
 function bookFromAn(desc, an){
-  bookSet(desc.id, { b:+an.bpm.toFixed(2), kp:an.key.pc, km:an.key.minor ? 1 : 0, kr:an.key.meta ? 1 : +an.key.r.toFixed(2), c:+an.tempoConf.toFixed(3) });
+  bookSet(desc.id, { b:+an.bpm.toFixed(2), kp:an.key.pc, km:an.key.minor ? 1 : 0, kr:an.key.meta ? 1 : +an.key.r.toFixed(2), c:+an.tempoConf.toFixed(3), kv:2 });
   scanDirty = true;
 }
 function infoOf(desc){
   const e = book[desc.id];
-  if (e && e.b) return { bpm:e.b, key:{ pc:e.kp, minor:!!e.km, r:e.kr, ok:e.kr >= 0.55 }, conf:e.c };
+  if (e && e.b && e.kv === 2) return { bpm:e.b, key:{ pc:e.kp, minor:!!e.km, r:e.kr, ok:e.kr >= 0.6 }, conf:e.c };   // kv 2 = analysed with the current key detector
   if (desc.bpm){ const k = parseKey(desc.key); return { bpm:desc.bpm, key:k ? { pc:k.pc, minor:k.minor, r:1, ok:true } : null, conf:null }; }
   return null;
 }
@@ -1419,7 +1569,7 @@ function saveCross(){
   const a = decks[0], b = decks[1];
   if (!a.loop || !b.loop){ toast('LOAD TWO SONGS FIRST'); return; }
   if (a.desc.file || b.desc.file){ toast('CROSSES CAN’T STORE SONGS FROM YOUR OWN FILES YET'); return; }
-  const c = { a:lite(a.desc), b:lite(b.desc), sa:spotOf(a), sb:spotOf(b), anchor, bpm:clock.manual ? clock.bpm : 0, t:Date.now() };
+  const c = { a:lite(a.desc), b:lite(b.desc), sa:spotOf(a), sb:spotOf(b), ra:a.role, rb:b.role, anchor, bpm:clock.manual ? clock.bpm : 0, t:Date.now() };
   crosses = [c].concat(crosses.filter(x => !(x.a.id === c.a.id && x.b.id === c.b.id))).slice(0, 100);
   store.set('crosses', crosses); renderCrosses(); toast('CROSS SAVED');
 }
@@ -1434,12 +1584,12 @@ function renderCrosses(){
 }
 async function loadCross(c){
   $('crosses').classList.remove('show');
-  const descs = [c.a, c.b], spots = [c.sa, c.sb], first = c.anchor === 1 ? 1 : 0;
+  const descs = [c.a, c.b], spots = [c.sa, c.sb], roles = [c.ra || 0, c.rb || 0], first = c.anchor === 1 ? 1 : 0;
   if (c.bpm){ clock.manual = true; } else clock.manual = false;
   for (const i of [first, 1 - first]){
     const d = decks[i], k = d.crate.findIndex(x => x.id === descs[i].id);
     if (k >= 0) d.crateIdx = k; else { d.crate = [descs[i]].concat(d.crate).slice(0, 60); d.crateIdx = 0; }
-    await loadTrack(i, d.crate[d.crateIdx], { startTime:spots[i], asAnchor:i === first ? true : undefined });
+    await loadTrack(i, d.crate[d.crateIdx], { startTime:spots[i], role:roles[i], asAnchor:i === first ? true : undefined });
   }
   if (c.bpm && Math.abs(clock.bpm - c.bpm) > 0.01) setTempo(c.bpm, true);
   syncSettings();
@@ -1472,7 +1622,7 @@ function keyShift(k, ref){
   }
   return best;
 }
-const keyOK = k => k && (k.meta || k.r >= 0.55);
+const keyOK = k => k && (k.meta || k.r >= 0.6);
 
 /* ---------- conform a song to the master clock and cut its loop ---------- */
 function setClock(bpm){
@@ -1530,14 +1680,15 @@ async function compute(i, T, opt){
   const startT = startOf(startBar), len = bars * 4 * effBeat;
   const a = Math.max(0, Math.floor((startT - 0.35) * sr)), b = Math.min(T.buf.length, Math.ceil((startT + len + 0.35) * sr));
   const L = T.buf.getChannelData(0).slice(a, b), R = T.buf.getChannelData(T.buf.numberOfChannels > 1 ? 1 : 0).slice(a, b);
+  const role = opt.role != null ? opt.role : ((book[T.desc.id] && book[T.desc.id].ro) || 0);
   const barLen = clock.barLen;                       // read before the await: the clock may move while rendering
   const out = await dsp('render', { id:T.desc.id, L, R, sr, sliceT0:a / sr, startT, beatSec:effBeat, bars,
-    barLen, pitchRatio:Math.pow(2, st / 12) }, [L.buffer, R.buffer]);
+    barLen, pitchRatio:Math.pow(2, st / 12), role }, [L.buffer, R.buffer]);
   const loop = ctx.createBuffer(2, out.L.length, sr);
   loop.getChannelData(0).set(out.L); loop.getChannelData(1).set(out.R);
   let trim = clamp(0.16 / Math.max(out.rms, 1e-4), 0.4, 2.2);
   if (out.peak * trim > 1.15) trim = 1.15 / out.peak;
-  return { i, T, loop, bars, mult, startBar, nudge, st, sound, trim, lone, barLen, stretch:target / (an.bpm * mult) };
+  return { i, T, loop, bars, mult, startBar, nudge, st, sound, trim, lone, barLen, role, stretch:target / (an.bpm * mult) };
 }
 async function computeFresh(i, T, opt){          // the tempo can change while a loop is rendering; never launch a stale one
   for (let k = 0; k < 3; k++){ const p = await compute(i, T, opt); if (p.barLen === clock.barLen) return p; }
@@ -1547,7 +1698,7 @@ function commit(p){
   const d = decks[p.i];
   launch(p.i, p.loop, p.bars, p.trim);
   Object.assign(d, { desc:p.T.desc, buf:p.T.buf, an:p.T.an, loop:p.loop, bars:p.bars, mult:p.mult, startBar:p.startBar,
-    nudge:p.nudge, st:p.st, sound:p.sound, stretch:p.stretch, busy:'' });
+    nudge:p.nudge, st:p.st, sound:p.sound, stretch:p.stretch, role:p.role, busy:'' });
   anchor = p.lone ? p.i : 1 - p.i;
   drawDeck(p.i); drawStrip(p.i); updateStatus();
 }
@@ -1557,6 +1708,7 @@ function launch(i, loopBuf, bars, trim){
   if (!clock.valid){ when = now + 0.1; clock.t0 = when; clock.valid = true; }
   else { const beat = bd / 4, n = Math.max(0, Math.ceil((now + 0.06 - clock.t0) / beat - 1e-6)); when = clock.t0 + n * beat; offset = (n % (bars * 4)) * beat; }   // next beat, same place in the phrase
   const s = ctx.createBufferSource(); s.buffer = loopBuf; s.loop = true;
+  d.startWhen = when; d.startOffset = offset; d.trim = trim; d.roll = null; $('deck' + i).classList.remove('rolling');
   const g = ctx.createGain(); g.gain.value = trim;
   s.connect(g); g.connect(d.hp);
   s.start(when, offset);
@@ -1573,7 +1725,7 @@ function rerenderAll(){
     const order = [anchor, 1 - anchor].filter(i => decks[i].loop), plans = [];
     for (const i of order){
       const d = decks[i];
-      plans.push(await compute(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar:d.startBar, nudge:d.nudge, asAnchor:i === anchor, fixedTempo:true }));
+      plans.push(await compute(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar:d.startBar, nudge:d.nudge, role:d.role, asAnchor:i === anchor, fixedTempo:true }));
     }
     if (plans.some(p => p.barLen !== clock.barLen)) return;      // a newer tempo change is queued behind this one
     const a0 = anchor;
@@ -1587,10 +1739,22 @@ function moveSection(i, startBar){
   d.busy = 'MOVING…'; drawDeck(i);
   enqueue(async () => {
     const a0 = anchor;
-    commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar, nudge:d.nudge, asAnchor:i === a0, fixedTempo:true }));
+    commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar, nudge:d.nudge, role:d.role, asAnchor:i === a0, fixedTempo:true }));
     anchor = a0; keepSpot(i);
   });
 }
+const ROLES = ['FULL MIX', 'VOCALS', 'BEAT'];
+function cycleRole(i){
+  const d = decks[i]; if (!d.loop) return;
+  const role = (d.role + 1) % 3;
+  d.busy = 'CUTTING…'; drawDeck(i);
+  enqueue(async () => {
+    const a0 = anchor;
+    commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar:d.startBar, nudge:d.nudge, role, asAnchor:i === a0, fixedTempo:true }));
+    anchor = a0; bookSet(d.desc.id, {ro:role}); applyMix();
+  });
+}
+document.querySelectorAll('.role').forEach(b => b.addEventListener('click', () => cycleRole(+b.closest('.deck').dataset.i)));
 function nudgeDeck(i, n){
   const d = decks[i]; if (!d.loop) return;
   let nudge = d.nudge + n, startBar = d.startBar;
@@ -1598,7 +1762,7 @@ function nudgeDeck(i, n){
   d.busy = 'SHIFTING…'; drawDeck(i);
   enqueue(async () => {
     const a0 = anchor;
-    commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar:Math.max(0, startBar), nudge, asAnchor:i === a0, fixedTempo:true }));
+    commit(await computeFresh(i, {desc:d.desc, buf:d.buf, an:d.an}, { startBar:Math.max(0, startBar), nudge, role:d.role, asAnchor:i === a0, fixedTempo:true }));
     anchor = a0; keepSpot(i);
   });
 }
@@ -1620,6 +1784,8 @@ function drawDeck(i, pending){
   if (desc.art){ if (img.dataset.src !== desc.art){ img.dataset.src = desc.art; img.src = desc.art; } art.classList.add('has'); }
   else { art.classList.remove('has'); img.removeAttribute('src'); img.dataset.src = ''; }
   img.onerror = () => art.classList.remove('has');
+  const rb = el(i, '.role'), shown = d.loop && d.desc === desc ? d.role : 0;
+  rb.firstChild.textContent = ROLES[shown]; rb.classList.toggle('on', shown > 0);
   const meta = el(i, '.meta');
   if (d.busy){ meta.textContent = d.busy; return; }
   if (!d.loop || d.desc !== desc){ meta.textContent = ''; return; }
@@ -1680,6 +1846,7 @@ function syncSettings(){
   seg('segBass', S.bassSwap ? 1 : 0, v => { S.bassSwap = v === '1'; store.set('bassSwap', S.bassSwap); syncSettings(); applyMix(); });
   seg('segRange', S.range, v => { S.range = +v; store.set('range', S.range); syncSettings(); });
   seg('segSwap', S.swap ? 1 : 0, v => { S.swap = v === '1'; store.set('swap', S.swap); syncSettings(); });
+  seg('segFx', S.fx, v => { S.fx = v; store.set('fx', v); syncSettings(); applyMix(); });
   seg('segFlip', S.flip ? 1 : 0, v => { S.flip = v === '1'; store.set('flip', S.flip); syncSettings(); });
   $('bpmVal').textContent = clock.bpm ? clock.bpm.toFixed(1) : '—';
   $('bpmAuto').classList.toggle('on', !clock.manual);
@@ -1751,7 +1918,7 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'Escape'){ closeSearch(); $('settings').classList.remove('show'); $('crosses').classList.remove('show'); }
 });
 window.addEventListener('resize', () => { drawStrip(0); drawStrip(1); });
-window.__xf = { decks, clock, S, get ctx(){ return ctx; }, get out(){ return limiter; }, get anchor(){ return anchor; }, get xf(){ return xf; },
+window.__xf = { rollStart, rollEnd, cycleRole, decks, clock, S, get ctx(){ return ctx; }, get out(){ return limiter; }, get anchor(){ return anchor; }, get xf(){ return xf; },
   setMix(x, v){ xf = clamp(x, -1, 1); tiltV = clamp(v || 0, -1, 1); applyMix(); } };   // for debugging
 </script>
 </body>
