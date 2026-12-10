@@ -234,6 +234,8 @@ button{font:inherit;color:inherit;background:none;border:none;cursor:pointer;}
       <div class="seg" id="segGuide"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
     <div class="row"><div class="lab">Blend<small>Mashup: one beat at a time. As you tilt across, the other song&rsquo;s vocals come in over the beat that&rsquo;s playing; go all the way and its beat takes over. Classic: both whole songs, crossfaded.</small></div>
       <div class="seg" id="segBlend"><button data-v="mashup">MASHUP</button><button data-v="classic">CLASSIC</button></div></div>
+    <div class="row"><div class="lab">Stem cut<small>Soft keeps the voice whole and takes more of the singer out of the beat. Exact is the plain cut from before. Try both and keep the one that sounds cleaner to you.</small></div>
+      <div class="seg" id="segCut"><button data-v="soft">SOFT</button><button data-v="exact">EXACT</button></div></div>
     <div class="row"><div class="lab">Real stems<small id="stemNote">Splits each song into vocals and beat on this device. First use downloads about 50 MB.</small></div>
       <div class="seg" id="segStems"><button data-v="1">ON</button><button data-v="0">OFF</button></div></div>
     <div class="row"><div class="lab">Bass swap<small>In a classic blend, only the louder deck keeps its bass, so two kicks and basslines don&rsquo;t pile up.</small></div>
@@ -812,12 +814,12 @@ function render(p){
   const nSlices=p.bars*16, sliceIn=beatSec*sr/4;
   const Lout=p.bars*p.barLen, pr=p.pitchRatio||1;
   const srcLen=nSlices*sliceIn;
-  let L, R, mode, VL=null, VR=null;
-  const hasV=!!(p.VL&&p.VR);
+  let L, R, mode, VL=null, VR=null, BL=null, BR=null;
+  const hasV=!!(p.VL&&p.VR&&p.BL&&p.BR);
   if (pr===1 && Math.abs(Lout/srcLen-1)<0.0015){
-    const V=Math.round(0.006*sr);
-    L=directLoop(p.L,start,srcLen,Lout,V); R=directLoop(p.R,start,srcLen,Lout,V); mode='direct';
-    if (hasV){ VL=directLoop(p.VL,start,srcLen,Lout,V); VR=directLoop(p.VR,start,srcLen,Lout,V); }
+    const V=Math.round(0.006*sr), dl=x=>directLoop(x,start,srcLen,Lout,V);
+    L=dl(p.L); R=dl(p.R); mode='direct';
+    if (hasV){ VL=dl(p.VL); VR=dl(p.VR); BL=dl(p.BL); BR=dl(p.BR); }
   } else {
     const anchors=new Uint8Array(nSlices); anchors[0]=1;
     if (ref){
@@ -832,21 +834,19 @@ function render(p){
       for (let j=0;j<nSlices;j+=2) anchors[j]=1;
     }
     const Lint=Math.round(Lout*pr);
-    const o=stretchLoop(p.L,p.R,start,sliceIn,nSlices,Lint,sr,anchors,hasV?[p.VL,p.VR]:null);
+    const o=stretchLoop(p.L,p.R,start,sliceIn,nSlices,Lint,sr,anchors,hasV?[p.VL,p.VR,p.BL,p.BR]:null);   // the layers ride through the very same cuts as the song
     const fin=x=>Lint===Lout? x : resampleCirc(x,Lout);
     L=fin(o[0]); R=fin(o[1]);
-    if (hasV){ VL=fin(o[2]); VR=fin(o[3]); }
+    if (hasV){ VL=fin(o[2]); VR=fin(o[3]); BL=fin(o[4]); BR=fin(o[5]); }
     mode='stretch';
   }
   let s=0, pk=0;
   for (let i=0;i<Lout;i+=2){ const v=0.5*(L[i]+R[i]); s+=v*v; const a=Math.max(Math.abs(L[i]),Math.abs(R[i])); if (a>pk) pk=a; }
   const rms=Math.sqrt(s/Math.max(1,Lout/2));
   if (p.split===false) return {L, R, startT, beatSec, rms, peak:pk, mode};
-  // two layers that add back up to the song exactly: the vocal stem, and everything else (the beat)
   const rmsOf=(a,b)=>{ let q=0; for (let i=0;i<Lout;i+=2){ const v=0.5*(a[i]+b[i]); q+=v*v; } return Math.sqrt(q/Math.max(1,Lout/2)); };
-  if (!hasV) return {IL:L, IR:R, VL:null, VR:null, stems:false, startT, beatSec, rms, rmsI:rms, rmsV:0, peak:pk, mode};
-  for (let i=0;i<Lout;i++){ L[i]-=VL[i]; R[i]-=VR[i]; }
-  return {IL:L, IR:R, VL, VR, stems:true, startT, beatSec, rms, rmsI:rmsOf(L,R), rmsV:rmsOf(VL,VR), peak:pk, mode};
+  if (!hasV) return {ML:L, MR:R, IL:null, IR:null, VL:null, VR:null, stems:false, startT, beatSec, rms, rmsI:rms, rmsV:0, peak:pk, mode};
+  return {ML:L, MR:R, IL:BL, IR:BR, VL, VR, stems:true, startT, beatSec, rms, rmsI:rmsOf(BL,BR), rmsV:rmsOf(VL,VR), peak:pk, mode};
 }
 
 /* ---------- drum patterns: line two songs up by what their drums do, not by a guess at "beat one" ----------
@@ -904,7 +904,7 @@ function frameInto(x, j, re, im){                      // frame j of the padded 
   for (let i=0;i<N;i++){ const p=o+i; re[i]=(p>=0&&p<n)? x[p]*win[i] : 0; im[i]=0; }
 }
 /* run(input: Float32Array[2*512*1024]) -> Promise<Float32Array[2*512*1024]> : the network, one 12-second block */
-async function separate(L, R, sr, run, onProgress){
+async function separate(L, R, sr, run, onProgress, exact){
   const chans=[L,R], n=L.length, re=new Float32Array(N), im=new Float32Array(N);
   const lo=chans.map(c=>lowCopy(c,sr)), nfL=nFrames(lo[0].length);
   const mask=new Float32Array(2*nfL*F);                // first the loudness picture, then overwritten with the vocal mask
@@ -924,32 +924,52 @@ async function separate(L, R, sr, run, onProgress){
     }
     if (onProgress) onProgress((s+1)/splits);
   }
-  // lay the mask over the song at its own sample rate and rebuild the vocal
-  const nfH=nFrames(n), out=[new Float32Array(n), new Float32Array(n)], wsum=new Float32Array(n);
-  const tr=MSR/sr, fr=sr/MSR, half=N/2;
+  /* Two different cuts from the same picture (tuned against a song whose true stems are known):
+     - the VOCAL layer uses a generous mask, so the voice stays whole; a little of its own band comes along,
+       which is far less noticeable than a voice with holes in it;
+     - the BEAT layer is the song minus a greedy mask (spread to neighbouring moments and pitches), so less of
+       the singer is left behind as fragments. */
+  const mv=new Float32Array(mask.length), mb=new Float32Array(mask.length), tmp=new Float32Array(mask.length);
+  for (let c=0;c<2;c++){
+    const base=c*nfL*F;
+    for (let j=0;j<nfL;j++){ const o=base+j*F; for (let k=0;k<F;k++){ const a=k>0? mask[o+k-1] : mask[o+k], z=k<F-1? mask[o+k+1] : mask[o+k]; tmp[o+k]=(a+mask[o+k]+z)/3; } }
+    for (let j=0;j<nfL;j++){ const o=base+j*F, oa=base+(j>0? j-1 : j)*F, oz=base+(j<nfL-1? j+1 : j)*F; for (let k=0;k<F;k++) mv[o+k]=(tmp[oa+k]+tmp[o+k]+tmp[oz+k])/3; }   // mv = smoothed
+    for (let j=0;j<nfL;j++){ const o=base+j*F; for (let k=0;k<F;k++){ let m=mv[o+k]; if (k>0&&mv[o+k-1]>m) m=mv[o+k-1]; if (k<F-1&&mv[o+k+1]>m) m=mv[o+k+1]; tmp[o+k]=m; } }
+    for (let j=0;j<nfL;j++){ const o=base+j*F, oa=base+(j>0? j-1 : j)*F, oz=base+(j<nfL-1? j+1 : j)*F; for (let k=0;k<F;k++){ let m=tmp[o+k]; if (tmp[oa+k]>m) m=tmp[oa+k]; if (tmp[oz+k]>m) m=tmp[oz+k]; mb[o+k]=Math.sqrt(m); } }   // mb = spread, then ^0.5
+    for (let q=base;q<base+nfL*F;q++) mv[q]=Math.pow(mv[q],0.6);
+  }
+  if (exact){ mv.set(mask); mb.set(mask); }             // the plain cut: both layers from the same mask, nothing above 11 kHz
+  const hfV=new Float32Array(2*nfL), hfB=new Float32Array(2*nfL);    // above 11 kHz the network is blind: carry on with what the top of its range says
+  for (let c=0;c<2;c++) for (let j=0;j<nfL;j++){ const o=(c*nfL+j)*F; let a=0, z=0; for (let k=700;k<1000;k++){ a+=mv[o+k]; z+=mb[o+k]; } hfV[c*nfL+j]=exact? 0 : a/300; hfB[c*nfL+j]=exact? 0 : z/300; }
+  // lay the masks over the song at its own sample rate and rebuild the two layers
+  const nfH=nFrames(n), outV=[new Float32Array(n), new Float32Array(n)], outB=[new Float32Array(n), new Float32Array(n)], wsum=new Float32Array(n);
+  const tr=MSR/sr, fr=sr/MSR, half=N/2, re2=new Float32Array(N), im2=new Float32Array(N);
   const k0=new Int32Array(half+1), kf=new Float32Array(half+1);
   for (let k=0;k<=half;k++){ const p=k*fr, a=Math.floor(p); if (a>=F-1){ k0[k]=-1; } else { k0[k]=a; kf[k]=p-a; } }
   for (let j=0;j<nfH;j++){ const o=j*HOP-N; for (let i=0;i<N;i++){ const p=o+i; if (p>=0&&p<n) wsum[p]+=win[i]*win[i]; } }
   for (let c=0;c<2;c++){
-    const x=chans[c], dst=out[c];
+    const x=chans[c], dV=outV[c], dB=outB[c];
     for (let j=0;j<nfH;j++){
       frameInto(x,j,re,im); fft(re,im);
       const tj=j*tr; let j0=Math.floor(tj); const fj=tj-j0; if (j0>nfL-1) j0=nfL-1; const j1=j0<nfL-1? j0+1 : j0;
       const r0=(c*nfL+j0)*F, r1=(c*nfL+j1)*F;
+      const hv=hfV[c*nfL+j0]*(1-fj)+hfV[c*nfL+j1]*fj, hb=hfB[c*nfL+j0]*(1-fj)+hfB[c*nfL+j1]*fj;
       for (let k=0;k<=half;k++){
-        let m=0; const a=k0[k];
-        if (a>=0){ const f=kf[k]; m=(mask[r0+a]*(1-f)+mask[r0+a+1]*f)*(1-fj)+(mask[r1+a]*(1-f)+mask[r1+a+1]*f)*fj; }
-        re[k]*=m; im[k]*=m;
-        if (k>0&&k<half){ re[N-k]=re[k]; im[N-k]=-im[k]; }
+        let m=hv, g=hb; const a=k0[k];
+        if (a>=0){ const f=kf[k];
+          m=(mv[r0+a]*(1-f)+mv[r0+a+1]*f)*(1-fj)+(mv[r1+a]*(1-f)+mv[r1+a+1]*f)*fj;
+          g=(mb[r0+a]*(1-f)+mb[r0+a+1]*f)*(1-fj)+(mb[r1+a]*(1-f)+mb[r1+a+1]*f)*fj; }
+        g=1-g;
+        re2[k]=re[k]*g; im2[k]=-im[k]*g; re[k]*=m; im[k]=-im[k]*m;      // conjugated for the inverse
+        if (k>0&&k<half){ re[N-k]=re[k]; im[N-k]=-im[k]; re2[N-k]=re2[k]; im2[N-k]=-im2[k]; }
       }
-      for (let i=0;i<N;i++) im[i]=-im[i];              // inverse by conjugation
-      fft(re,im);
+      fft(re,im); fft(re2,im2);
       const o=j*HOP-N;
-      for (let i=0;i<N;i++){ const p=o+i; if (p>=0&&p<n) dst[p]+=re[i]/N*win[i]; }
+      for (let i=0;i<N;i++){ const p=o+i; if (p>=0&&p<n){ dV[p]+=re[i]/N*win[i]; dB[p]+=re2[i]/N*win[i]; } }
     }
-    for (let i=0;i<n;i++) dst[i]/=(wsum[i]>1e-8? wsum[i] : 1);
+    for (let i=0;i<n;i++){ const w=wsum[i]>1e-8? wsum[i] : 1; dV[i]/=w; dB[i]/=w; }
   }
-  return out;
+  return [outV[0], outV[1], outB[0], outB[1]];
 }
 return {separate, N, HOP, F, T};
 }
@@ -971,11 +991,11 @@ const store = {
   set(k, v){ try{ localStorage.setItem('xf_' + k, JSON.stringify(v)); }catch(e){} }
 };
 const S = { bars:store.get('bars',8), keyMatch:store.get('keyMatch',true), range:store.get('range',35),
-            swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), guide:store.get('guide',true), matchSort:store.get('matchSort',true), fx:store.get('fx','filter'), blend:store.get('blend','mashup'), stems:store.get('stems',true), src:store.get('src','itunes') };
+            swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), guide:store.get('guide',true), matchSort:store.get('matchSort',true), fx:store.get('fx','filter'), blend:store.get('blend','mashup'), stems:store.get('stems',true), cut:store.get('cut','soft'), src:store.get('src','itunes') };
 
 /* ---------- version: phones cache this page hard, so say which build is running and offer the newer one ---------- */
-const BUILD = '1210-0315';
-$('ver').textContent = 'VERSION 7.1 · BUILD ' + BUILD;
+const BUILD = '1210-0329';
+$('ver').textContent = 'VERSION 7.2 · BUILD ' + BUILD;
 let lastUpdateCheck = 0;
 async function checkUpdate(){
   if (location.protocol !== 'https:' || Date.now() - lastUpdateCheck < 120000) return;
@@ -1056,7 +1076,7 @@ function stemInit(){
       + 'onmessage=async function(ev){var m=ev.data;try{'
       + 'if(m.type==="init"){sess=await ort.InferenceSession.create(new Uint8Array(m.model),{executionProviders:["wasm"]});postMessage({id:m.id,ok:true});return;}'
       + 'var run=async function(inp){var o=await sess.run({x:new ort.Tensor("float32",inp,[2,1,512,1024])});return o.y.data;};'
-      + 'var v=await ST.separate(m.L,m.R,m.sr,run);postMessage({id:m.id,ok:true,VL:v[0],VR:v[1]},[v[0].buffer,v[1].buffer]);'
+      + 'var v=await ST.separate(m.L,m.R,m.sr,run,null,m.exact);postMessage({id:m.id,ok:true,VL:v[0],VR:v[1],BL:v[2],BR:v[3]},[v[0].buffer,v[1].buffer,v[2].buffer,v[3].buffer]);'
       + '}catch(err){postMessage({id:m.id,ok:false,err:String(err&&err.message||err)});}};';
     STEM.worker = new Worker(URL.createObjectURL(new Blob([src], {type:'text/javascript'})));
     STEM.worker.onmessage = ev => { const j = STEM.jobs.get(ev.data.id); if (!j) return; STEM.jobs.delete(ev.data.id); ev.data.ok ? j.res(ev.data) : j.rej(new Error(ev.data.err)); };
@@ -1070,7 +1090,7 @@ function stemInit(){
 const stemsWanted = buf => S.stems && STEM.state !== 'failed' && buf && buf.duration <= STEM_MAX;
 function stemsOf(id, buf){                              // finished stems for this song, or null
   const hit = STEM.cache.get(id);
-  return hit && S.stems && (!buf || hit.n === buf.length) ? hit : null;
+  return hit && S.stems && hit.cut === S.cut && (!buf || hit.n === buf.length) ? hit : null;
 }
 function stemsFor(desc, buf, urgent){                   // cut (or fetch from memory) the stems for a song; resolves null when there are none to be had
   if (!stemsWanted(buf)) return Promise.resolve(null);
@@ -1091,11 +1111,11 @@ async function stemPump(){
         store.set('stemTry', (store.get('stemTry', 0) || 0) + 1);
         await stemInit();
         const b = job.buf, L = b.getChannelData(0).slice(), R = b.getChannelData(b.numberOfChannels > 1 ? 1 : 0).slice(), t0 = performance.now();
-        const r = await stemCall({type:'sep', L, R, sr:b.sampleRate}, [L.buffer, R.buffer]);
+        const r = await stemCall({type:'sep', L, R, sr:b.sampleRate, exact:S.cut === 'exact'}, [L.buffer, R.buffer]);
         STEM.ms += performance.now() - t0; STEM.done++; store.set('stemTry', 0);
-        out = { VL:r.VL, VR:r.VR, n:b.length };
+        out = { VL:r.VL, VR:r.VR, BL:r.BL, BR:r.BR, n:b.length, cut:S.cut };
         STEM.cache.set(job.id, out);
-        while (STEM.cache.size > 6) STEM.cache.delete(STEM.cache.keys().next().value);
+        while (STEM.cache.size > 5) STEM.cache.delete(STEM.cache.keys().next().value);
       }catch(e){ store.set('stemTry', 0); console.warn('stems', e); if (STEM.state !== 'ready' && STEM.state !== 'failed'){ STEM.state = 'failed'; STEM.err = String(e && e.message || e); } }
       STEM.pending.delete(job.id); job.res(out);
     }
@@ -1127,7 +1147,7 @@ let paused = false, anchor = 0;
 const clock = { bpm:0, barLen:0, t0:0, valid:false, manual:false };
 const barDur = () => clock.barLen / ctx.sampleRate;
 const decks = [0,1].map(i => ({ i, desc:null, buf:null, an:null, loop:null, bars:0, mult:1, startBar:0, nudge:0, st:0,
-  sound:null, src:null, srcGain:null, hp:null, lp:null, shelf:null, gain:null, crate:[], crateIdx:-1, loadSeq:0, busy:'', level:.7, role:0, roll:null, trim:1, startWhen:0, startOffset:0, loopV:null, stems:false, noVox:false, srcs:null, rmsI:.1, rmsV:0, auto:'' }));
+  sound:null, src:null, srcGain:null, hp:null, lp:null, shelf:null, gain:null, crate:[], crateIdx:-1, loadSeq:0, busy:'', level:.7, role:0, roll:null, trim:1, startWhen:0, startOffset:0, loopV:null, loopI:null, stems:false, noVox:false, srcs:null, rmsI:.1, rmsV:0, auto:'' }));
 const anCache = new Map();
 let chain = Promise.resolve();
 const enqueue = fn => (chain = chain.then(fn).catch(err => { console.error(err); toast(String(err && err.message || err)); }));
@@ -1244,9 +1264,13 @@ function mixPlan(p){
   I[o] = 1; V[o] = Math.cos(x * H); V[1 - o] = Math.sin(x * H);
   return { mash:true, deck:[1, 1], I, V };
 }
+/* Each deck holds three synced loops: the whole song (M), its beat with the singer taken out (I), and its vocals (V).
+   When beat and vocals are both wanted, the untouched song plays; the cut layers only play on their own. */
 function layerGains(d, mp){
-  const lone = canPart(d) && d.role === 2;              // vocals on their own are quiet: lift them
-  return { I:mp.I[d.i] * d.trim, V:mp.V[d.i] * d.trim * (mp.mash ? 1.12 : lone ? clamp(0.1 / Math.max(d.rmsV * d.trim, 1e-4), 1, 2.2) : 1) };
+  const bI = mp.I[d.i], bV = mp.V[d.i];
+  if (!canPart(d)) return { M:Math.max(bI, bV) * d.trim, I:0, V:0 };
+  const both = Math.min(bI, bV), lone = d.role === 2;   // vocals on their own are quiet: lift them
+  return { M:both * d.trim, I:(bI - both) * d.trim, V:(bV - both) * d.trim * (mp.mash ? 1.12 : lone ? clamp(0.1 / Math.max(d.rmsV * d.trim, 1e-4), 1, 2.2) : 1) };
 }
 let xf = 0;      // -1 = all deck one (left) ... +1 = all deck two (right)
 let tiltV = 0;   // -1 = toward you (high-pass) ... +1 = away (low-pass)
@@ -1269,7 +1293,7 @@ function applyMix(){
   decks.forEach(d => { d.lp.frequency.setTargetAtTime(lpF, t, .04); d.hp.frequency.setTargetAtTime(hpF, t, .04); });
   // each deck plays as two layers, vocals and beat; set how much of each is heard
   decks.forEach(d => {
-    if (d.srcs){ const g = layerGains(d, mp); d.srcs.forEach(x => x.g.gain.setTargetAtTime(g[x.kind], t, x.kind === 'I' && mp.mash ? .035 : .05)); }
+    if (d.srcs){ const g = layerGains(d, mp); d.srcs.forEach(x => x.g.gain.setTargetAtTime(g[x.kind], t, mp.mash ? .04 : .05)); }
     let lab = '';
     if (mp.mash && d.role === 0){ const hasI = mp.I[d.i] > 0.5, hasV = mp.V[d.i] > 0.5 && !d.noVox; lab = hasI && hasV ? 'FULL MIX' : hasI ? 'BEAT' : hasV ? 'VOCALS' : 'OFF'; }
     if (lab !== d.auto){ d.auto = lab; drawRole(d.i); }
@@ -2229,19 +2253,19 @@ async function compute(i, T, opt){
   const L = T.buf.getChannelData(0).slice(a, b), R = T.buf.getChannelData(T.buf.numberOfChannels > 1 ? 1 : 0).slice(a, b);
   const role = opt.role != null ? opt.role : ((book[T.desc.id] && book[T.desc.id].rl2) || 0);
   const barLen = clock.barLen;                       // read before the await: the clock may move while rendering
-  const stem = stemsOf(T.desc.id, T.buf), VL = stem ? stem.VL.slice(a, b) : null, VR = stem ? stem.VR.slice(a, b) : null;
-  const out = await dsp('render', { id:T.desc.id, L, R, VL, VR, sr, sliceT0:a / sr, startT, beatSec:effBeat, bars,
-    barLen, pitchRatio:Math.pow(2, st / 12) }, stem ? [L.buffer, R.buffer, VL.buffer, VR.buffer] : [L.buffer, R.buffer], !!opt.low);
+  const stem = stemsOf(T.desc.id, T.buf), sl = x => stem ? stem[x].slice(a, b) : null, VL = sl('VL'), VR = sl('VR'), BL = sl('BL'), BR = sl('BR');
+  const out = await dsp('render', { id:T.desc.id, L, R, VL, VR, BL, BR, sr, sliceT0:a / sr, startT, beatSec:effBeat, bars,
+    barLen, pitchRatio:Math.pow(2, st / 12) }, stem ? [L.buffer, R.buffer, VL.buffer, VR.buffer, BL.buffer, BR.buffer] : [L.buffer, R.buffer], !!opt.low);
   const mk = (a, b) => { const B = ctx.createBuffer(2, a.length, sr); B.getChannelData(0).set(a); B.getChannelData(1).set(b); return B; };
   if (out.stems){                                    // let the voice breathe out at the loop point instead of being chopped
     const n = out.VL.length, fo = Math.min(n >> 3, Math.round(0.09 * sr)), fi = Math.min(n >> 4, Math.round(0.012 * sr));
     for (let k = 0; k < fo; k++){ const g = k / fo; out.VL[n - 1 - k] *= g; out.VR[n - 1 - k] *= g; }
     for (let k = 0; k < fi; k++){ const g = k / fi; out.VL[k] *= g; out.VR[k] *= g; }
   }
-  const loop = mk(out.IL, out.IR), loopV = out.stems ? mk(out.VL, out.VR) : null;       // beat layer and vocal layer; together they are the whole loop
+  const loop = mk(out.ML, out.MR), loopI = out.stems ? mk(out.IL, out.IR) : null, loopV = out.stems ? mk(out.VL, out.VR) : null;       // the whole song, its beat, its vocals
   let trim = clamp(0.16 / Math.max(out.rms, 1e-4), 0.4, 2.2);
   if (out.peak * trim > 1.15) trim = 1.15 / out.peak;
-  return { i, T, loop, loopV, stems:!!out.stems, rmsI:out.rmsI, rmsV:out.rmsV, noVox:!!out.stems && out.rmsV < 0.12 * out.rms, bars, mult, startBar, nudge, st, sound, trim, lone, barLen, role, aligned, autoSpot, stretch:target / (an.bpm * mult) };
+  return { i, T, loop, loopI, loopV, stems:!!out.stems, rmsI:out.rmsI, rmsV:out.rmsV, noVox:!!out.stems && out.rmsV < 0.12 * out.rms, bars, mult, startBar, nudge, st, sound, trim, lone, barLen, role, aligned, autoSpot, stretch:target / (an.bpm * mult) };
 }
 async function computeFresh(i, T, opt){          // the tempo can change while a loop is rendering; never launch a stale one
   for (let k = 0; k < 3; k++){ const p = await compute(i, T, opt); if (p.barLen === clock.barLen) return p; }
@@ -2249,7 +2273,7 @@ async function computeFresh(i, T, opt){          // the tempo can change while a
 }
 function commit(p, newSong){
   const d = decks[p.i];
-  Object.assign(d, { desc:p.T.desc, buf:p.T.buf, an:p.T.an, loop:p.loop, loopV:p.loopV, stems:p.stems, noVox:p.noVox, rmsI:p.rmsI, rmsV:p.rmsV, bars:p.bars, mult:p.mult,
+  Object.assign(d, { desc:p.T.desc, buf:p.T.buf, an:p.T.an, loop:p.loop, loopI:p.loopI, loopV:p.loopV, stems:p.stems, noVox:p.noVox, rmsI:p.rmsI, rmsV:p.rmsV, bars:p.bars, mult:p.mult,
     startBar:p.startBar, nudge:p.nudge, st:p.st, sound:p.sound, stretch:p.stretch, role:p.role, trim:p.trim, aligned:p.aligned, autoSpot:p.autoSpot != null ? p.autoSpot : d.autoSpot, busy:'' });
   anchor = p.lone ? p.i : 1 - p.i;
   if (newSong && !p.lone) beatOwner = anchor;          // a new song arrives as a voice over the beat that is already playing
@@ -2265,10 +2289,14 @@ function launch(i){
   else { const beat = bd / 4, n = Math.max(0, Math.ceil((now + 0.06 - clock.t0) / beat - 1e-6)); when = clock.t0 + n * beat; offset = (n % (bars * 4)) * beat; }   // next beat, same place in the phrase
   d.startWhen = when; d.startOffset = offset; d.roll = null; $('deck' + i).classList.remove('rolling');
   const gains = layerGains(d, mixPlan((xf + 1) / 2)), old = d.srcs;
-  d.srcs = [['I', d.loop], ['V', d.loopV]].filter(x => x[1]).map(([kind, buf]) => {
+  d.srcs = [['M', d.loop], ['I', d.loopI], ['V', d.loopV]].filter(x => x[1]).map(([kind, buf]) => {
     const s = ctx.createBufferSource(); s.buffer = buf; s.loop = true;
     const g = ctx.createGain(); g.gain.value = gains[kind];
-    s.connect(g); g.connect(d.hp); s.start(when, offset);
+    if (kind === 'I'){                                 // a beat with its singer removed makes room for the voice laid over it: a gentle dip where voices live also hides what little of the old singer is left
+      const pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 2400; pk.Q.value = 0.8; pk.gain.value = -3;
+      s.connect(pk); pk.connect(g);
+    } else s.connect(g);
+    g.connect(d.hp); s.start(when, offset);
     return { s, g, kind };
   });
   d.src = d.srcs[0].s; d.srcGain = d.srcs[0].g;
@@ -2408,6 +2436,8 @@ function syncSettings(){
   seg('segGuide', S.guide ? 1 : 0, v => { S.guide = v === '1'; store.set('guide', S.guide); syncSettings(); if (!S.guide) scanQ.length = 0; });
   seg('segBlend', S.blend, v => { S.blend = v; store.set('blend', v); syncSettings(); applyMix(); });
   seg('segStems', S.stems ? 1 : 0, v => { S.stems = v === '1'; store.set('stems', S.stems); syncSettings(); if (!ctx) return; if (S.stems){ if (STEM.state === 'failed'){ STEM.state = 'idle'; STEM.ready = null; } decks.forEach(d => upgradeStems(d.i)); } else rerenderAll(); });
+  seg('segCut', S.cut, v => { if (v === S.cut) return; S.cut = v; store.set('cut', v); syncSettings(); if (!ctx || !S.stems) return;
+    rerenderAll().then(() => decks.forEach(d => upgradeStems(d.i))); toast('RE-CUTTING THE SONGS — A FEW SECONDS'); });
   $('stemNote').textContent = stemStatus();
   seg('segBass', S.bassSwap ? 1 : 0, v => { S.bassSwap = v === '1'; store.set('bassSwap', S.bassSwap); syncSettings(); applyMix(); });
   seg('segRange', S.range, v => { S.range = +v; store.set('range', S.range); syncSettings(); });
