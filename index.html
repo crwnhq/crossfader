@@ -851,8 +851,8 @@ const S = { bars:store.get('bars',8), keyMatch:store.get('keyMatch',true), range
             swap:store.get('swap',false), flip:store.get('flip',false), bassSwap:store.get('bassSwap',true), guide:store.get('guide',true), matchSort:store.get('matchSort',true), fx:store.get('fx','filter'), clean:store.get('clean','auto'), src:store.get('src','itunes') };
 
 /* ---------- version: phones cache this page hard, so say which build is running and offer the newer one ---------- */
-const BUILD = '1210-0128';
-$('ver').textContent = 'VERSION 6 · BUILD ' + BUILD;
+const BUILD = '1210-0212';
+$('ver').textContent = 'VERSION 6.2 · BUILD ' + BUILD;
 let lastUpdateCheck = 0;
 async function checkUpdate(){
   if (location.protocol !== 'https:' || Date.now() - lastUpdateCheck < 120000) return;
@@ -1241,11 +1241,23 @@ const SRC = {
   itunes:{
     placeholder:'SEARCH ANY SONG…', genre:'DANCE',
     genres:[['TOP SONGS',0],['DANCE',17],['POP',14],['HIP-HOP',18],['ELECTRONIC',7],['R&B',15],['ROCK',21],['ALT',20],['LATIN',12],['COUNTRY',6]],
-    async search(q){
+    cache:new Map(), userAt:0,
+    async search(q, bg){
+      q = String(q).replace(/[\u2018\u2019\u02BC]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/\s+/g, ' ').trim();   // phone keyboards type curly quotes
+      const k = q.toLowerCase();
+      if (this.cache.has(k)) return this.cache.get(k);
+      if (!bg) this.userAt = Date.now();              // background lookups step aside while you are searching
       const url = 'https://itunes.apple.com/search?media=music&entity=song&limit=25&term=' + encodeURIComponent(q);
-      let data; try{ data = await getJSON(url); }catch(e){ data = await jsonp(url); }
-      return (data.results || []).filter(r => r.previewUrl).map(r => ({ id:'it:' + r.trackId, src:'itunes', title:r.trackName, artist:r.artistName,
+      let data;
+      try{ data = await getJSON(url); }
+      catch(e){
+        try{ data = await jsonp(url); }
+        catch(e2){ throw (/HTTP (403|429)/.test(e.message || '') ? new Error('ITUNES IS BUSY — WAIT A FEW SECONDS AND SEARCH AGAIN') : e); }
+      }
+      const list = (data.results || []).filter(r => r.previewUrl).map(r => ({ id:'it:' + r.trackId, src:'itunes', title:r.trackName, artist:r.artistName,
         art:(r.artworkUrl100 || '').replace('100x100', '300x300'), thumb:r.artworkUrl100 || '', url:r.previewUrl, link:r.trackViewUrl || '', dur:30, durMs:r.trackTimeMillis || 0 }));
+      if (list.length){ if (this.cache.size > 60) this.cache.delete(this.cache.keys().next().value); this.cache.set(k, list); }
+      return list;
     },
     async browse(g){
       const id = (this.genres.find(x => x[0] === g) || [0, 0])[1];
@@ -1267,7 +1279,7 @@ const SRC = {
       return (d.data || []).filter(okAudius).map(mapAudius);
     }
   },
-  spotify:{ placeholder:'FILTER THIS PLAYLIST…' },
+  spotify:{ placeholder:'SEARCH ANY SONG…' },
   files:{ placeholder:'YOUR FILES', empty:'PICK MP3, M4A, WAV OR FLAC FILES FROM THIS DEVICE · NOTHING IS UPLOADED, THEY ARE MIXED RIGHT HERE' }
 };
 const fileCrate = [];
@@ -1287,7 +1299,7 @@ async function spConnect(clientId){
 async function spToken(body){
   const r = await fetch('https://accounts.spotify.com/api/token', { method:'POST', headers:{'Content-Type':'application/x-www-form-urlencoded'}, body:new URLSearchParams(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error_description || j.error || ('HTTP ' + r.status));
+  if (!r.ok){ const e = new Error(j.error_description || j.error || ('HTTP ' + r.status)); e.dead = j.error === 'invalid_grant' || j.error === 'invalid_client'; throw e; }
   SP.tok = { access:j.access_token, refresh:j.refresh_token || (SP.tok && SP.tok.refresh) || '', exp:Date.now() + ((j.expires_in || 3600) - 60) * 1000 };
   store.set('sp_tok', SP.tok);
 }
@@ -1303,14 +1315,27 @@ async function spToken(body){
   store.set('sp_ver', '');
   try{ history.replaceState(null, '', location.pathname); }catch(e){}
 })();
-async function spGet(path){
+let spRefreshing = null;                              // Spotify swaps the renewal key on every use, so two renewals must never run at once
+function spRefresh(){
+  if (!spRefreshing) spRefreshing = spToken({ grant_type:'refresh_token', refresh_token:SP.tok.refresh, client_id:SP.id }).finally(() => { spRefreshing = null; });
+  return spRefreshing;
+}
+const spDrop = () => { SP.tok = null; store.set('sp_tok', null); };
+async function spGet(path, again){
   if (!SP.tok) throw new Error('not connected');
   if (Date.now() > SP.tok.exp){
-    try{ await spToken({ grant_type:'refresh_token', refresh_token:SP.tok.refresh, client_id:SP.id }); }
-    catch(e){ SP.tok = null; store.set('sp_tok', null); throw new Error('login expired — connect again'); }
+    if (!SP.tok.refresh){ spDrop(); throw new Error('login expired — tap reconnect'); }
+    try{ await spRefresh(); }
+    catch(e){
+      if (e.dead){ spDrop(); throw new Error('login expired — tap reconnect'); }   // only Spotify saying no ends the login; a dropped connection does not
+      throw new Error('can’t reach Spotify right now — check your connection and try again');
+    }
   }
   const r = await fetch(path.indexOf('http') === 0 ? path : 'https://api.spotify.com/v1' + path, { headers:{ Authorization:'Bearer ' + SP.tok.access } });
-  if (r.status === 401){ SP.tok = null; store.set('sp_tok', null); throw new Error('login expired — connect again'); }
+  if (r.status === 401){
+    if (!again && SP.tok.refresh){ SP.tok.exp = 0; return spGet(path, true); }
+    spDrop(); throw new Error('login expired — tap reconnect');
+  }
   if (!r.ok){ const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
   return r.json();
 }
@@ -1342,9 +1367,9 @@ async function spTracks(pid){
   return out;
 }
 const normName = s => String(s || '').toLowerCase().replace(/\(.*?\)|\[.*?\]/g, ' ').replace(/\s-\s.*$/, ' ').replace(/\bfeat\.?.*$/, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
-async function spResolve(desc){                       // find the iTunes clip for a Spotify track
+async function spResolve(desc, bg){                   // find the iTunes clip for a Spotify track
   const first = desc.artist.split(',')[0], clean = desc.title.replace(/\s*[-(\[].*$/, '').trim() || desc.title;
-  const list = await SRC.itunes.search(first + ' ' + clean);
+  const list = await SRC.itunes.search(first + ' ' + clean, bg);
   const dn = normName(desc.title), an = normName(first);
   let best = null, bs = -1;
   list.forEach(r => {
@@ -1381,7 +1406,7 @@ function setSource(src){
   S.src = src; store.set('src', src);
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.src === src));
   $('q').placeholder = SRC[src].placeholder;
-  $('q').disabled = src === 'files' || (src === 'spotify' && !(SP.tok && spView.pl));
+  $('q').disabled = src === 'files';
   $('pickFiles').style.display = src === 'files' ? 'block' : 'none';
   let html = '';
   if (src === 'itunes') html = SRC.itunes.genres.map(g => chip(g[0], g[0] === SRC.itunes.genre)).join('');
@@ -1393,12 +1418,15 @@ function setSource(src){
 $('chips').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.act === 'back'){ spView.pl = null; spView.tracks = null; }
+  else if (b.dataset.act === 'off' && !b.dataset.sure){ b.dataset.sure = '1'; b.textContent = 'TAP AGAIN TO DISCONNECT'; return; }
   else if (b.dataset.act === 'off'){ SP.tok = null; store.set('sp_tok', null); spView.pl = null; spView.lists = null; spView.tracks = null; }
   else SRC[S.src].genre = b.dataset.g;
   $('q').value = ''; setSource(S.src);
 });
 $('q').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(refreshSearch, S.src === 'spotify' ? 120 : 380); });
 const searchMsg = t => { $('searchMsg').style.display = t ? 'block' : 'none'; $('searchMsg').textContent = t || ''; };
+const searchErr = (src, e) => /BUSY/.test(e.message || '') ? e.message
+  : 'CAN’T REACH ' + (src === 'itunes' ? 'ITUNES' : src.toUpperCase()) + ' (' + (e.message || e.name) + ') — CHECK YOUR CONNECTION, OR OPEN THIS PAGE DIRECTLY IN SAFARI / CHROME';
 async function refreshSearch(){
   const src = S.src, term = $('q').value.trim(), seq = ++searchSeq;
   if (src === 'files'){ renderResults(fileCrate); searchMsg(fileCrate.length ? '' : SRC.files.empty); return; }
@@ -1413,35 +1441,67 @@ async function refreshSearch(){
   }catch(e){
     if (seq !== searchSeq) return;
     console.error(e);
-    searchMsg('CAN’T REACH ' + (src === 'itunes' ? 'ITUNES' : src.toUpperCase()) + ' (' + (e.message || e.name) + ') — CHECK YOUR CONNECTION, OR OPEN THIS PAGE DIRECTLY IN SAFARI / CHROME');
+    searchMsg(searchErr(src, e));
   }
 }
 async function spotifyView(seq, term){
   $('matchBar').style.display = 'none';
-  if (!SP.tok){ renderSetup(); searchMsg(SP.bootErr); return; }
+  const any = term.length >= 2;                       // two letters or more: search every song, not just this playlist
+  let local = [];
   try{
-    if (!spView.pl){
-      if (!spView.lists){ renderResults([]); searchMsg('LOADING YOUR PLAYLISTS…'); spView.lists = await spPlaylists(); if (seq !== searchSeq) return; }
-      curList = []; rawList = null;
-      $('results').innerHTML = spView.lists.map(p => `<div class="res" data-pl="${esc(p.id)}" data-name="${esc(p.name)}">
-        ${p.img ? `<img src="${esc(p.img)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">` : '<div class="noimg"></div>'}
-        <div class="tx"><div class="rt">${esc(p.name)}</div><div class="ra">${p.n != null ? p.n + ' songs' : (p.id === 'liked' ? 'your saved songs' : 'playlist')}</div></div></div>`).join('');
-      searchMsg(spView.lists.length ? '' : 'NO PLAYLISTS FOUND');
+    if (!SP.tok){ if (!any){ renderSetup(); searchMsg(SP.bootErr); return; } }
+    else if (!spView.pl){
+      if (!any){
+        if (!spView.lists){ renderResults([]); searchMsg('LOADING YOUR PLAYLISTS…'); spView.lists = await spPlaylists(); if (seq !== searchSeq) return; }
+        curList = []; rawList = null;
+        $('results').innerHTML = spView.lists.map(p => `<div class="res" data-pl="${esc(p.id)}" data-name="${esc(p.name)}">
+          ${p.img ? `<img src="${esc(p.img)}" loading="lazy" alt="" onerror="this.style.visibility='hidden'">` : '<div class="noimg"></div>'}
+          <div class="tx"><div class="rt">${esc(p.name)}</div><div class="ra">${p.n != null ? p.n + ' songs' : (p.id === 'liked' ? 'your saved songs' : 'playlist')}</div></div></div>`).join('');
+        searchMsg(spView.lists.length ? '' : 'NO PLAYLISTS FOUND');
+        return;
+      }
     } else {
       if (!spView.tracks){ renderResults([]); searchMsg('LOADING ' + spView.name.toUpperCase() + '…'); spView.tracks = await spTracks(spView.pl); if (seq !== searchSeq) return; }
-      const t = term.toLowerCase(), list = t ? spView.tracks.filter(x => (x.title + ' ' + x.artist).toLowerCase().indexOf(t) >= 0) : spView.tracks;
-      renderResults(list);
-      searchMsg(list.length ? '' : (spView.tracks.length ? 'NOTHING MATCHES' : 'SPOTIFY RETURNED NO SONGS — IT ONLY SHARES PLAYLISTS YOU OWN'));
+      const t = term.toLowerCase();
+      local = t ? spView.tracks.filter(x => (x.title + ' ' + x.artist).toLowerCase().indexOf(t) >= 0) : spView.tracks;
+      if (!any){
+        renderResults(local);
+        searchMsg(local.length ? '' : (spView.tracks.length ? 'NOTHING MATCHES' : 'SPOTIFY RETURNED NO SONGS — IT ONLY SHARES PLAYLISTS YOU OWN'));
+        return;
+      }
     }
   }catch(e){
     if (seq !== searchSeq) return;
     console.error(e);
-    if (!SP.tok){ renderSetup(); searchMsg('SPOTIFY: ' + (e.message || e)); } else searchMsg('SPOTIFY: ' + (e.message || e));
+    if (!any){ if (!SP.tok) renderSetup(); searchMsg('SPOTIFY: ' + (e.message || e)); return; }
+  }
+  renderResults(local); searchMsg('SEARCHING ALL SONGS…');
+  try{
+    let more = await SRC.itunes.search(term);
+    if (seq !== searchSeq) return;
+    const key = (r, sep) => normName(r.title) + '|' + normName(r.artist.split(sep)[0]);
+    const seen = new Set(local.map(r => key(r, ',')));
+    more = more.filter(r => !seen.has(key(r, /,|&/)));
+    const list = local.concat(more);
+    renderResults(list); searchMsg(list.length ? '' : 'NOTHING FOUND — TRY ANOTHER SEARCH');
+  }catch(e){
+    if (seq !== searchSeq) return;
+    console.error(e);
+    searchMsg(searchErr('itunes', e));
   }
 }
 function renderSetup(){
   curList = []; rawList = null;
   const hosted = location.protocol === 'https:';
+  if (hosted && SP.id){                               // connected before on this phone: one tap, nothing to paste
+    $('results').innerHTML = `<div class="setup">
+      <b>Spotify needs you to log in again.</b> Your Client ID is saved on this phone, so it is one tap.
+      <button class="bigbtn" id="spGo" style="margin-top:14px">Reconnect Spotify</button>
+      <p style="margin-top:16px;opacity:.6">Client ID</p>
+      <input id="spId" value="${esc(SP.id)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    </div>`;
+    return;
+  }
   $('results').innerHTML = `<div class="setup">
     <b>Spotify gives this app your playlists, not its audio.</b> No app is allowed to mix Spotify&rsquo;s sound, so each song plays as its 30-second iTunes clip, the same kind of clip the original Crossfader used.
     ${hosted ? `<ol><li>Open <b>developer.spotify.com/dashboard</b> and create an app. Spotify requires a Premium account for this.</li>
@@ -1496,9 +1556,9 @@ $('fileIn').addEventListener('change', e => {
 });
 
 /* ---------- loading a song ---------- */
-async function fetchAudio(desc, onProgress){
+async function fetchAudio(desc, onProgress, bg){
   if (desc.file) return desc.file.arrayBuffer();
-  if (desc.src === 'spotify' && !desc.url) await spResolve(desc);
+  if (desc.src === 'spotify' && !desc.url) await spResolve(desc, bg);
   const r = await fetch(desc.url);
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const total = +r.headers.get('content-length') || 0;
@@ -1707,8 +1767,12 @@ async function scanLoop(){
       const x = scanQ.shift();
       if (infoOf(x) || scanFail.has(x.id)) continue;
       try{
-        if (x.src === 'spotify' && !x.url){ const w = 3300 - (Date.now() - lastSpSearch); if (w > 0) await sleep(w); lastSpSearch = Date.now(); }   // iTunes search is rate-limited
-        const buf = await decode(await fetchAudio(x)), m = monoHalf(buf);
+        if (x.src === 'spotify' && !x.url){                // iTunes search is rate-limited, and your own searches go first
+          const w = Math.max(3600 - (Date.now() - lastSpSearch), 9000 - (Date.now() - SRC.itunes.userAt));
+          if (w > 0){ scanQ.unshift(x); await sleep(Math.min(w, 1000)); continue; }
+          lastSpSearch = Date.now();
+        }
+        const buf = await decode(await fetchAudio(x, null, true)), m = monoHalf(buf);
         const an = await dsp('analyze', { id:x.id, x:m, sr:ctx.sampleRate / 2, hintBpm:x.bpm || 0, hintKey:parseKey(x.key), noCache:true }, [m.buffer], true);
         bookFromAn(x, an);
       }catch(e){ scanFail.add(x.id); }
@@ -2087,6 +2151,8 @@ window.addEventListener('keydown', e => {
   else if (e.key === 'Escape'){ closeSearch(); $('settings').classList.remove('show'); $('crosses').classList.remove('show'); }
 });
 window.addEventListener('resize', () => { drawStrip(0); drawStrip(1); });
+window.__xf_list = () => curList; window.__xf_sp = { SP, spGet, spView };
+try{ if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); }catch(e){}   // ask the phone not to clear saved logins and songs
 window.__xf = { rollStart, rollEnd, cycleRole, blendClean, keysAgree, get owner(){ return melodyOwner; }, decks, clock, S, get ctx(){ return ctx; }, get out(){ return limiter; }, get anchor(){ return anchor; }, get xf(){ return xf; },
   setMix(x, v){ xf = clamp(x, -1, 1); tiltV = clamp(v || 0, -1, 1); applyMix(); } };   // for debugging
 </script>
